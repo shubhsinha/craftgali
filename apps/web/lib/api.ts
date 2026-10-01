@@ -13,9 +13,10 @@ import { SESSION_COOKIE } from "@craftgali/shared/session";
  * end user's address rides along so the API's rate limits count the person
  * and not this box.
  *
- * Nothing is cached: `no-store` on every call. Caching, when it comes, is a
- * deliberate per-route decision and not a default that can serve one person
- * another person's inbox.
+ * This server caches nothing: `no-store` on every call. The one cache is
+ * Cloudflare's, in front of the API, and it only ever sees /v1/public — reads
+ * whose answer cannot depend on who asked (`publicWhenAnonymous`). Nothing
+ * that can carry one person's inbox is ever stored for another.
  */
 
 const BASE = (process.env.API_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -56,20 +57,24 @@ interface Options {
   /** Send the viewer's session. On by default; off for calls that must not
       depend on who is asking. */
   auth?: boolean;
+  /** A catalogue read with an anonymous twin under /v1/public, which the edge
+      caches. Taken only when there is no session to send; a signed-in viewer
+      always reads /v1 and always gets their own answer. */
+  publicWhenAnonymous?: boolean;
 }
 
 export async function api<T = unknown>(path: string, options: Options = {}): Promise<T> {
-  const url = new URL(`${BASE}/v1${path}`);
+  const token = options.auth !== false ? sessionToken() : null;
+  const anonymous = options.publicWhenAnonymous && !token && (options.method ?? "GET") === "GET";
+
+  const url = new URL(`${BASE}/v1${anonymous ? "/public" : ""}${path}`);
   for (const [key, value] of Object.entries(options.query ?? {})) {
     if (value !== undefined && value !== null && value !== "") url.searchParams.set(key, String(value));
   }
 
   const requestHeaders = new Headers({ accept: "application/json" });
 
-  if (options.auth !== false) {
-    const token = sessionToken();
-    if (token) requestHeaders.set("authorization", `Bearer ${token}`);
-  }
+  if (token) requestHeaders.set("authorization", `Bearer ${token}`);
 
   const ip = clientIp();
   if (ip) requestHeaders.set("x-client-ip", ip);

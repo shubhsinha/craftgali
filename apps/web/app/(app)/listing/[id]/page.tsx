@@ -12,6 +12,7 @@ async function load(id: string): Promise<ListingPageResponse | null> {
   const place = readPlace();
   try {
     return await api<ListingPageResponse>(`/listings/${encodeURIComponent(id)}/page`, {
+      publicWhenAnonymous: true,
       query: { lat: place.point.lat, lng: place.point.lng },
     });
   } catch (error) {

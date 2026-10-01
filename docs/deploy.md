@@ -45,6 +45,22 @@ app calls it, not the other way round.
 No secret is needed at build time on either image. `NEXT_PUBLIC_API_URL` is
 the one build argument, and it is public by nature.
 
+## Cloudflare cache rule — API host
+
+Cloudflare does not cache JSON on its own. One Cache Rule on the API's zone
+makes the anonymous catalogue reads edge-cacheable:
+
+- **When:** hostname equals `api.craftgali.com` **and** URI path starts with `/v1/public/`
+- **Then:** Eligible for cache; Edge TTL: *use cache-control header if present*; Browser TTL: *respect origin*
+
+The API sends `s-maxage=60, stale-while-revalidate=300` on those answers and
+`private, no-store` on everything else. Nothing under `/v1/public/` reads a
+session, so no bypass condition is needed: the same URL is the same answer
+for everyone. Pictures (`/v1/photos/*`, `/v1/media/*`) carry a year-long
+`immutable` header and are cached by Cloudflare's defaults when they are
+served as images; when they are redirects to `MEDIA_PUBLIC_URL`, the bucket
+domain is what gets cached.
+
 ## Migrations
 
 The API container's entrypoint applies `apps/api/migrations/*.sql` before

@@ -26,6 +26,7 @@ export async function DiscoverFeed({
   const page = Math.max(0, Number(searchParams.page ?? 0) || 0);
 
   const feed = await api<FeedResponse>("/feed", {
+    publicWhenAnonymous: true,
     query: {
       stream: stream.streams?.length === 1 ? stream.streams[0] : undefined,
       q: searchParams.q,

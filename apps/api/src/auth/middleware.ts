@@ -23,6 +23,12 @@ export type Vars = { user: SessionUser | null };
  * arrives through the web server with a header.
  */
 export const authenticate: MiddlewareHandler<{ Variables: Vars }> = async (c, next) => {
+  /* The cacheable prefix answers everyone as nobody. See app.ts. */
+  if (c.req.path.startsWith("/v1/public/")) {
+    c.set("user", null);
+    return next();
+  }
+
   const header = c.req.header("authorization");
   let token = header?.startsWith("Bearer ") ? header.slice(7).trim() : "";
   if (!token && c.req.method === "GET") token = getCookie(c, SESSION_COOKIE) ?? "";

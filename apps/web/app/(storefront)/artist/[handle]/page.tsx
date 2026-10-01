@@ -10,7 +10,9 @@ export const dynamic = "force-dynamic";
 
 async function load(handle: string): Promise<StorefrontPageResponse | null> {
   try {
-    return await api<StorefrontPageResponse>(`/storefronts/${encodeURIComponent(handle)}/page`);
+    return await api<StorefrontPageResponse>(`/storefronts/${encodeURIComponent(handle)}/page`, {
+      publicWhenAnonymous: true,
+    });
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) return null;
     throw error;

@@ -22,6 +22,7 @@ export default async function StudiosPage() {
   const ratings = new Map(
     Object.entries(
       await api<Record<string, ShopRating>>("/storefronts/ratings", {
+        publicWhenAnonymous: true,
         auth: false,
         query: { handles: STUDIOS.map((studio) => studio.handle).join(",") },
       }),
