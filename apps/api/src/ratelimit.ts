@@ -5,11 +5,21 @@ import { query, queryOne } from "./db";
 import { tooMany } from "./errors";
 
 /**
- * A fixed-window throttle backed by the `auth_attempts` table.
+ * A throttle shared by every API replica.
  *
- * Postgres rather than process memory because there is more than one API
- * replica and a counter each would be no limit at all. At real scale this is
- * a Redis INCR with a TTL; the interface here does not change when it is.
+ * Shared because a counter per process would be no limit at all once there
+ * is more than one. Two backends behind one interface:
+ *
+ *   - Upstash Redis, when UPSTASH_REDIS_REST_URL is set: one INCR per attempt
+ *     on a key per bucket per fixed window, expiring with the window. Over
+ *     HTTP, so it needs no connection and no dependency.
+ *   - the `auth_attempts` table otherwise: a row per attempt, counted over a
+ *     sliding window. Correct, and fine for a laptop; at volume it is a write
+ *     to the primary for every save and follow, which is why Redis exists.
+ *
+ * If Redis cannot be reached the attempt is counted in Postgres instead. A
+ * limiter that fails open is no limiter during exactly the outage an attacker
+ * would pick.
  */
 
 export interface Limit {
@@ -75,6 +85,22 @@ export interface RateResult {
 
 /** Records an attempt and reports whether the bucket is now over its limit. */
 export async function hit(bucket: string, limit: Limit): Promise<RateResult> {
+  if (env.redis) {
+    try {
+      const [count] = await redis([
+        ["INCR", windowKey(bucket, limit)],
+        ["EXPIRE", windowKey(bucket, limit), String(limit.windowSec), "NX"],
+      ]);
+      const used = Number(count);
+      return { limited: used > limit.max, used, limit };
+    } catch (error) {
+      console.error("ratelimit: redis unavailable, counting in postgres:", (error as Error).message);
+    }
+  }
+  return hitPostgres(bucket, limit);
+}
+
+async function hitPostgres(bucket: string, limit: Limit): Promise<RateResult> {
   await query("insert into auth_attempts (bucket) values ($1)", [bucket]);
 
   const row = await queryOne<{ used: string }>(
@@ -106,8 +132,40 @@ export async function throttle(bucket: string, limit: Limit) {
 }
 
 /** Clears a bucket. Called after a success, so one good sign-in resets the count. */
-export async function clear(bucket: string) {
+export async function clear(bucket: string, limit: Limit) {
+  if (env.redis) {
+    try {
+      await redis([["DEL", windowKey(bucket, limit)]]);
+    } catch (error) {
+      console.error("ratelimit: redis unavailable on clear:", (error as Error).message);
+    }
+  }
+  /* Always, too: attempts counted here while Redis was down must not linger. */
   await query("delete from auth_attempts where bucket = $1", [bucket]);
+}
+
+/* ---------------------------------------------------------------- redis --- */
+
+/** `rl:<bucket>:<window number>` — a fresh key each window, so expiry is the reset. */
+function windowKey(bucket: string, limit: Limit) {
+  return `rl:${bucket}:${Math.floor(Date.now() / 1000 / limit.windowSec)}`;
+}
+
+/** Upstash's REST pipeline: several commands, one round-trip, results in order. */
+async function redis(commands: string[][]): Promise<unknown[]> {
+  const { url, token } = env.redis!;
+  const response = await fetch(`${url}/pipeline`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    body: JSON.stringify(commands),
+    /* A limiter that hangs a sign-in is worse than one that falls back. */
+    signal: AbortSignal.timeout(1500),
+  });
+  if (!response.ok) throw new Error(`upstash ${response.status}`);
+  const results = (await response.json()) as { result?: unknown; error?: string }[];
+  const failed = results.find((r) => r.error);
+  if (failed) throw new Error(`upstash: ${failed.error}`);
+  return results.map((r) => r.result);
 }
 
 export function retryMessage(limit: Limit) {

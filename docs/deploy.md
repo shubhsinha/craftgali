@@ -27,6 +27,7 @@ app calls it, not the other way round.
 | `INTERNAL_API_KEY` | yes in production | **Same value on both apps.** Lets the web server state the end user's IP for rate limiting. |
 | `RESEND_API_KEY`, `MAIL_FROM` | for reset | Without them, reset links go to the container log. |
 | `R2_BUCKET`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | yes in production | Cloudflare R2 for photographs. All four or none; none stores pictures in Postgres. Token needs Object Read & Write on the one bucket. |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | recommended | Rate limiting in Redis. Unset, every attempt is a row in `auth_attempts`. If Redis is unreachable the limiter falls back to Postgres rather than letting attempts through. |
 | `MEDIA_PUBLIC_URL` | recommended | The bucket's custom domain, `https://media.craftgali.com`. Picture URLs then 301 there and the API never carries image bytes. |
 
 ## Environment — web

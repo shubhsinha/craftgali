@@ -100,7 +100,7 @@ auth.post("/auth/sign-in", async (c) => {
     return c.json({ error: "That email and password don't match an account." }, 401);
   }
 
-  await clear(emailBucket);
+  await clear(emailBucket, LIMITS.signInEmail);
   return c.json<AuthResponse>({ token: await mintSession(user.id), user: (await sessionUser(user.id))! });
 });
 
