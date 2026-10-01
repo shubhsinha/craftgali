@@ -1,0 +1,28 @@
+{
+  "name": "@craftgali/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "node dist/server.cjs",
+    "build": "esbuild src/server.ts --bundle --platform=node --target=node20 --format=cjs --external:pg-native --external:pg-cloudflare --log-level=warning --outfile=dist/server.cjs && esbuild scripts/migrate.mjs --bundle --platform=node --target=node20 --format=cjs --external:pg-native --external:pg-cloudflare --log-level=warning --outfile=dist/migrate.cjs",
+    "typecheck": "tsc --noEmit",
+    "migrate": "node scripts/migrate.mjs",
+    "seed": "node scripts/seed.mjs"
+  },
+  "dependencies": {
+    "@craftgali/shared": "*",
+    "@hono/node-server": "^1.13.0",
+    "hono": "^4.6.0",
+    "jose": "^6.2.10",
+    "pg": "^8.23.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.5",
+    "@types/pg": "^8.23.1",
+    "esbuild": "^0.28.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.3.3"
+  }
+}

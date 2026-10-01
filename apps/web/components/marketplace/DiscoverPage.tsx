@@ -9,8 +9,8 @@ import {
   MEDIUMS,
   PRICE_BAND,
   SORTS,
-} from "@/lib/sample-data";
-import type { DiscoverStream, Handover, Piece } from "@/lib/types";
+} from "@craftgali/shared/sample-data";
+import type { DiscoverStream, Handover, Piece } from "@craftgali/shared/types";
 import { PieceCard, rupees } from "./PieceCard";
 import { SafetyCard } from "./SafetyCard";
 

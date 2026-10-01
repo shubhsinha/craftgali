@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { FOUNDING } from "@/lib/sample-data";
+import { FOUNDING } from "@craftgali/shared/sample-data";
 
 export const metadata: Metadata = {
   title: "Fees",

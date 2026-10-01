@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { AmbientGlows, HeritageTapestry, HeroMedallion, JaliCorners, ToranDivider } from "@/components/brand/Heritage";
 import { Wordmark } from "@/components/brand/Wordmark";
-import { placeholder } from "@/lib/media";
-import { cityBySlug } from "@/lib/cities";
-import { DEFAULT_HERITAGE, SKINS } from "@/lib/skins";
-import type { Review, ShopRating } from "@/lib/reviews";
-import type { Piece, Studio } from "@/lib/types";
+import { mediaUrl, placeholder } from "@/lib/media";
+import { cityBySlug } from "@craftgali/shared/cities";
+import { DEFAULT_HERITAGE, SKINS } from "@craftgali/shared/skins";
+import type { Review, ShopRating } from "@craftgali/shared/contracts";
+import type { Piece, Studio } from "@craftgali/shared/types";
 import { FollowButton } from "./FollowButton";
 import { Shelf } from "./Shelf";
 
@@ -41,9 +41,9 @@ export function StorefrontPage({
   const city = cityBySlug(studio.citySlug);
 
   const cover = studio.coverId
-    ? `/api/media/${studio.coverId}`
+    ? mediaUrl(studio.coverId)
     : placeholder(studio.cover ?? studio.seed, 1400, 520);
-  const avatar = studio.avatarId ? `/api/media/${studio.avatarId}` : placeholder(studio.seed, 160, 160);
+  const avatar = studio.avatarId ? mediaUrl(studio.avatarId) : placeholder(studio.seed, 160, 160);
 
   return (
     <div className="cg-front cg-skinned" data-hue={studio.skin} data-mode={studio.mode ?? "light"}>

@@ -1,47 +1,35 @@
-# Craftgali
+# CraftGali
 
-A marketplace platform for artisans and craftspeople to list, auction, and sell handcrafted goods.
+A marketplace for artisans and craftspeople to list and sell handcrafted
+goods, with the handover and the money staying between maker and buyer.
 
-## Project Structure
+## Structure
 
 ```
 craftgali/
 ├── apps/
-│   ├── backend/      # Go API server
-│   ├── web/          # Next.js PWA
-│   └── mobile/       # Flutter app
+│   ├── api/           # The backend: Node + Hono. Owns the schema, every rule, every query.
+│   ├── web/           # The frontend: Next.js 14, server-rendered. Calls the API; no database.
+│   └── mobile/        # Flutter scaffold (not started)
 ├── packages/
-│   └── design-tokens/ # Shared design tokens
-├── docs/             # Project documentation
-├── infra/            # Infrastructure config
-└── .github/          # CI/CD workflows
+│   └── shared/        # Types, the wire contract, and pure domain rules both apps import
+├── docs/              # architecture.md (what breaks first), deploy.md (Coolify), api-spec.yaml
+├── infra/             # docker-compose for the full local stack
+├── Dockerfile         # web image   — build from the repo root
+└── Dockerfile.api     # api image   — build from the repo root
 ```
 
-## Getting Started
+The two apps are hosted separately and scale separately. See
+`docs/architecture.md` for how they fit together and `docs/deploy.md` for
+running them.
 
-### Prerequisites
-
-- Go 1.21+
-- Node.js 20+
-- Flutter 3.16+
-- Docker & Docker Compose
-
-### Local Development
+## Getting started
 
 ```bash
-# Start all services
-cd infra
-docker-compose up -d
-
-# Backend
-cd apps/backend
-go run ./cmd/server/main.go
-
-# Web
-cd apps/web
-npm install && npm run dev
-
-# Mobile
-cd apps/mobile
-flutter pub get && flutter run
+npm install
+cp apps/api/.env.example apps/api/.env.local   # DATABASE_URL, AUTH_SECRET
+cp apps/web/.env.example apps/web/.env.local   # the same AUTH_SECRET
+npm run migrate && npm run seed
+npm run dev:api     # http://localhost:3001
+npm run dev:web     # http://localhost:3000
 ```

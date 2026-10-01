@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import type { ThreadResponse } from "@craftgali/shared/contracts";
 import { ThreadView } from "@/components/messages/ThreadView";
+import { api, ApiError, publicApiOrigin } from "@/lib/api";
 import { requireUser } from "@/lib/guard";
-import { markRead, messagesIn, threadFor } from "@/lib/messages";
 
 export const metadata: Metadata = { title: "Conversation" };
 export const dynamic = "force-dynamic";
@@ -15,14 +16,24 @@ export default async function ThreadPage({
   params: { id: string };
   searchParams: { offer?: string };
 }) {
-  const user = await requireUser(`/messages/${params.id}`);
+  await requireUser(`/messages/${params.id}`);
 
-  const thread = await threadFor(user.id, params.id);
-  if (!thread) notFound();
+  /* Opening the thread is reading it; the API marks it read on this call. */
+  let data: ThreadResponse;
+  try {
+    data = await api<ThreadResponse>(`/threads/${encodeURIComponent(params.id)}`);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) notFound();
+    throw error;
+  }
+  const { thread, messages } = data;
 
-  /* Opening the thread is reading it. */
-  await markRead(user.id, thread.id);
-  const messages = await messagesIn(thread.id);
+  /* The live stream: straight from the API when the browser can reach it and
+     shares the session cookie, else through this server's proxy route. */
+  const direct = publicApiOrigin() && process.env.COOKIE_DOMAIN;
+  const streamUrl = direct
+    ? `${publicApiOrigin()}/v1/threads/${thread.id}/stream`
+    : `/api/messages/${thread.id}/stream`;
 
   return (
     <main className="cg-chat">
@@ -52,6 +63,8 @@ export default async function ThreadPage({
       <ThreadView
         thread={thread}
         initial={messages}
+        streamUrl={streamUrl}
+        withCredentials={Boolean(direct)}
         offer={Boolean(searchParams.offer)}
       />
     </main>

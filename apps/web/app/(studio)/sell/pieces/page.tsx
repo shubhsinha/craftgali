@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PieceRowActions } from "@/components/studio/PieceRowActions";
-import { FREE_SLOTS } from "@/lib/plans";
+import { FREE_SLOTS } from "@craftgali/shared/plans";
 import { requireSeller } from "@/lib/guard";
-import { ownPieces } from "@/lib/listings";
-import { saveCounts } from "@/lib/saves";
-import { queryOne } from "@/lib/db";
+import type { OwnPiecesResponse } from "@craftgali/shared/contracts";
+import { api } from "@/lib/api";
 import { HandoverPanel } from "@/components/studio/HandoverPanel";
 import { pieceImage } from "@/lib/media";
 import { rupees } from "@/components/marketplace/PieceCard";
@@ -24,15 +23,10 @@ export default async function Page({
 }: {
   searchParams: { added?: string };
 }) {
-  const user = await requireSeller("/sell/pieces");
-  const pieces = await ownPieces(user.handle);
-  /* Counts only. There is no query in lib/saves.ts that would hand a seller the
+  await requireSeller("/sell/pieces");
+  /* Save counts only. The API has no call that would hand a seller the
      names, and that is deliberate. §5.1 */
-  const saves = await saveCounts(pieces.map((piece) => piece.id));
-  const shop = await queryOne<{ city_slug: string | null; pickup_neighborhood: string }>(
-    "select city_slug, pickup_neighborhood from storefronts where handle = $1",
-    [user.handle],
-  );
+  const { pieces, saves, shop } = await api<OwnPiecesResponse>("/me/pieces");
 
   const live = pieces.filter((p) => p.status === "live");
   const rest = pieces.filter((p) => p.status !== "live");
@@ -60,12 +54,8 @@ export default async function Page({
         )}
       </header>
 
-      {shop && !shop.city_slug ? (
-        <HandoverPanel
-          tone="alert"
-          city={shop.city_slug}
-          neighbourhood={shop.pickup_neighborhood}
-        />
+      {!shop.citySlug ? (
+        <HandoverPanel tone="alert" city={shop.citySlug} neighbourhood={shop.neighbourhood} />
       ) : null}
 
       {searchParams.added ? (
@@ -89,7 +79,7 @@ export default async function Page({
         <>
           <ul className="cg-shelf__list">
             {live.map((piece) => (
-              <Row key={piece.id} piece={piece} saves={saves.get(piece.id) ?? 0} />
+              <Row key={piece.id} piece={piece} saves={saves[piece.id] ?? 0} />
             ))}
           </ul>
 
@@ -98,7 +88,7 @@ export default async function Page({
               <h2 className="cg-eyebrow cg-shelf__section">Sold and archived</h2>
               <ul className="cg-shelf__list">
                 {rest.map((piece) => (
-                  <Row key={piece.id} piece={piece} saves={saves.get(piece.id) ?? 0} />
+                  <Row key={piece.id} piece={piece} saves={saves[piece.id] ?? 0} />
                 ))}
               </ul>
             </>
@@ -113,7 +103,7 @@ function Row({
   piece,
   saves,
 }: {
-  piece: Awaited<ReturnType<typeof ownPieces>>[number];
+  piece: OwnPiecesResponse["pieces"][number];
   saves: number;
 }) {
   const sold = piece.status === "sold";

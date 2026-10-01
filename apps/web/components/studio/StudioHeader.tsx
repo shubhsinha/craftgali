@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Wordmark } from "@/components/brand/Wordmark";
 import { placeholder } from "@/lib/media";
-import { STUDIO_NAV } from "@/lib/sample-data";
+import { STUDIO_NAV } from "@craftgali/shared/sample-data";
 
 /**
  * The seller's chrome. Same glass bar as the shell, over the studio's mode.

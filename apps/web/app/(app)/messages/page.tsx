@@ -1,11 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import type { InboxResponse, OpenedThreadResponse } from "@craftgali/shared/contracts";
+import { api, ApiError } from "@/lib/api";
 import { requireUser } from "@/lib/guard";
-import { queryOne } from "@/lib/db";
-import { findOrCreateThread, inbox } from "@/lib/messages";
-import { pieceById } from "@/lib/sample-data";
-import { hit, LIMITS } from "@/lib/ratelimit";
 
 export const metadata: Metadata = { title: "Messages" };
 export const dynamic = "force-dynamic";
@@ -14,26 +12,31 @@ export const dynamic = "force-dynamic";
  * The inbox — and the front door.
  *
  * Every "Message Anaya" and "Make an offer" link on the site lands here with
- * `?to=` or `?about=`. Those resolve to a thread (created if new) and redirect
- * into it, so the buttons that used to point at a stub now open a conversation.
+ * `?to=` or `?about=`. The API resolves those to a thread (created if new)
+ * and this page redirects into it. Over the limit, or a target that does not
+ * exist, simply shows the inbox — as before.
  */
 export default async function MessagesPage({
   searchParams,
 }: {
   searchParams: { to?: string; about?: string; offer?: string };
 }) {
-  const user = await requireUser("/messages");
+  await requireUser("/messages");
 
-  const target = await resolveTarget(searchParams);
-  if (target) {
-    const throttle = await hit(`thread:user:${user.id}`, LIMITS.startThread);
-    if (!throttle.limited) {
-      const result = await findOrCreateThread({ buyerId: user.id, ...target });
-      if ("id" in result) redirect(`/messages/${result.id}${searchParams.offer ? "?offer=1" : ""}`);
+  const about = searchParams.about ?? searchParams.offer;
+  if (about || searchParams.to) {
+    try {
+      const opened = await api<OpenedThreadResponse>("/threads", {
+        method: "POST",
+        body: { about, to: searchParams.to },
+      });
+      redirect(`/messages/${opened.id}${searchParams.offer ? "?offer=1" : ""}`);
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status >= 500) throw error;
     }
   }
 
-  const threads = await inbox(user.id);
+  const { threads } = await api<InboxResponse>("/me/inbox");
 
   return (
     <main className="cg-inbox">
@@ -69,24 +72,4 @@ export default async function MessagesPage({
       )}
     </main>
   );
-}
-
-/** `?to=handle`, or `?about=listing` / `?offer=listing` → the shop and subject. */
-async function resolveTarget(p: { to?: string; about?: string; offer?: string }) {
-  const id = p.about ?? p.offer;
-
-  if (id) {
-    if (/^[0-9a-f-]{36}$/i.test(id)) {
-      const row = await queryOne<{ handle: string; title: string }>(
-        `select s.handle, l.title from listings l join storefronts s on s.id = l.storefront_id where l.id = $1`,
-        [id],
-      );
-      if (row) return { handle: row.handle, listingId: id, subject: row.title };
-    }
-    const comp = pieceById(id);
-    if (comp) return { handle: comp.studio.handle, listingId: null, subject: comp.title };
-  }
-
-  if (p.to && /^[a-z0-9-]{3,30}$/.test(p.to)) return { handle: p.to, listingId: null, subject: null };
-  return null;
 }

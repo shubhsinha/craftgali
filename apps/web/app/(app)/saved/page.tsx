@@ -1,28 +1,23 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import type { SavedPageResponse } from "@craftgali/shared/contracts";
 import { PieceCard } from "@/components/marketplace/PieceCard";
+import { api } from "@/lib/api";
 import { requireUser } from "@/lib/guard";
 import { readPlace } from "@/lib/place";
-import { savedPieces } from "@/lib/saves";
-import { awaitingReview } from "@/lib/reviews";
 
 export const metadata: Metadata = { title: "Saved" };
 
 /**
  * The buyer's own list, plus anything they bought and have not reviewed.
- *
- * The two belong together: this is the page a buyer opens to see the pieces
- * they are still thinking about, which is exactly when they are most likely to
- * remember the one they already took home.
  */
 export default async function SavedPage() {
-  const user = await requireUser("/saved");
+  await requireUser("/saved");
   const place = readPlace();
 
-  const [pieces, pending] = await Promise.all([
-    savedPieces(user.id, place.point),
-    awaitingReview(user.id),
-  ]);
+  const { pieces, pending } = await api<SavedPageResponse>("/me/saved", {
+    query: { lat: place.point.lat, lng: place.point.lng },
+  });
 
   return (
     <main className="cg-savedpage">

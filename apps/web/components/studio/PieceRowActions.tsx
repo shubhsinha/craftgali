@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useFormState } from "react-dom";
 import { setListingStatusAction } from "@/lib/actions/listings";
-import type { ListingState } from "@/lib/plans";
+import type { ListingState } from "@craftgali/shared/plans";
 
 const EMPTY: ListingState = null;
 

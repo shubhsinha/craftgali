@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { MAX_PHOTOS, MAX_PHOTO_MB } from "@/lib/plans";
+import { MAX_PHOTOS, MAX_PHOTO_MB } from "@craftgali/shared/plans";
 
 /**
  * The photo field.

@@ -10,7 +10,7 @@ import {
   nearestCity,
   popularCities,
   type City,
-} from "@/lib/cities";
+} from "@craftgali/shared/cities";
 import { PinIcon } from "./icons";
 
 /**
@@ -29,10 +29,13 @@ export function CityPicker({
   city,
   radiusKm,
   precise,
+  variant = "chip",
 }: {
   city: City;
   radiusKm: number;
   precise: boolean;
+  /** "chip" sits in the app header's search bar; "hero" is the landing page's search pill. */
+  variant?: "chip" | "hero";
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -102,11 +105,20 @@ export function CityPicker({
 
   return (
     <>
-      <button type="button" className="cg-place" onClick={() => setOpen(true)}>
-        <PinIcon size={13} />
-        <span className="cg-place__city">{city.name}</span>
-        <span className="cg-place__radius">{radiusKm} km</span>
-      </button>
+      {variant === "hero" ? (
+        <button type="button" className="cg-hero__place" onClick={() => setOpen(true)}>
+          <PinIcon size={15} />
+          <span>
+            {city.name} · {radiusKm} km
+          </span>
+        </button>
+      ) : (
+        <button type="button" className="cg-place" onClick={() => setOpen(true)}>
+          <PinIcon size={13} />
+          <span className="cg-place__city">{city.name}</span>
+          <span className="cg-place__radius">{radiusKm} km</span>
+        </button>
+      )}
 
       {/* The header bar carries a backdrop-filter, and that makes it the
           containing block for any position:fixed descendant — a sheet rendered

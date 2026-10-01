@@ -1,126 +1,120 @@
 # CraftGali — Architecture
 
 What is running, what will break first as it grows, and what to change in
-which order. Written against the deployed system on 2026-09-16, not against
-a plan.
+which order. Written against the code as of 2026-09-24, after the split into
+a separately hosted frontend and backend.
 
-## What is running today
+## What is running
 
-One Next.js 14 service (App Router, server actions, standalone build) in a
-Docker container on Coolify, behind Traefik, behind Cloudflare. Postgres on
-Neon (Singapore, pooler endpoint). No other service: the Go scaffold in
-`apps/backend` registers no routes and is not deployed.
+Two services and a database. Each service is its own image, its own Coolify
+application, its own hostname, and scales on its own.
 
 ```
-browser ── Cloudflare ── Traefik ── Next.js (1 container) ── Neon Postgres
-                                        │
-                                        └── photos, covers, avatars: bytea in Postgres
+browser ── Cloudflare ── craftgali.com      Next.js 14, server-rendered   (apps/web)
+                │                               │  server-side calls, bearer token
+                └────── api.craftgali.com   Node + Hono, N replicas       (apps/api)
+                                                │
+                                            Neon Postgres (pooler + one direct session per replica)
 ```
 
-Every page is server-rendered on demand (`force-dynamic`, `no-store`).
-Measured on the live site: **2–3 s time-to-first-byte** for public pages.
-That number is the whole story below.
+- **apps/web** renders pages and owns the session cookie. It holds no
+  database credentials and has no `pg` dependency. Every page makes one call
+  to the API for what it needs, with the viewer's cookie turned into a bearer
+  header. Server actions are thin: they forward the form to the API and turn
+  the answer into the sentence beside the field.
+- **apps/api** owns the schema, the migrations, every rule, every query, the
+  rate limiter, mail, pictures and the chat stream. It is stateless apart
+  from one Postgres LISTEN session per replica for chat.
+- **packages/shared** is what both import: the types, the wire contract
+  (`contracts.ts`), the city table, skins, handle rules, plan limits and the
+  seeded design content. No I/O, no dependencies.
 
-## On "lakhs of concurrent users"
+Every page is still server-rendered on demand. The browser touches the API
+directly for exactly two things: pictures (`/v1/photos`, `/v1/media`) and
+the chat stream (`/v1/threads/:id/stream`). Everything else goes through the
+web server.
 
-One lakh concurrent is the scale of a national ticketing site on a big night.
-Nothing in this document gets there by itself, and any document that claimed
-to would be selling you something. What this does is remove the things that
-make it *impossible* and put in the things that make it *measurable*, so that
-each order of magnitude is an infra change rather than a rewrite.
+## Auth across two hosts
 
-The honest sequence is: fix the read path (done below), move blobs out of
-Postgres, cache public pages at the edge, then add instances. In that order,
-because each one is useless without the one before it.
+The API mints a signed token (HS256, 30 days, carrying the user's
+`session_version` so a password change revokes it). The web server stores it
+in the `cg_session` cookie and sends it back as `Authorization: Bearer` on
+every call. The API re-reads the user row on every call, so a revoked
+session or a role change takes effect at once.
+
+The cookie is set on the shared parent domain (`COOKIE_DOMAIN=.craftgali.com`)
+so the browser also sends it to the API — which honours it **on GET only**.
+A write with only a cookie is refused. That is the whole CSRF story: the
+cookie can open a stream and fetch a picture, and nothing else. Writes only
+ever arrive with a header, which a hostile page cannot set.
+
+The web app's edge middleware verifies the token's signature with the same
+`AUTH_SECRET` before a private page renders, so it fails closed without a
+round-trip; the API remains the authority on whether the session is live.
+
+If the two hosts cannot share a domain, leave `COOKIE_DOMAIN` unset: the
+web server then proxies the stream and the pictures through its own
+`/api/*` routes with the bearer header. Slower, but it works anywhere.
 
 ## Bottlenecks, in the order they bite
 
 ### 1. Photos in Postgres — bites at ~hundreds of users
 
-Every image on every card is a `SELECT bytes FROM listing_photos`, decoded in
-Node, streamed from the app container. A feed page with 48 cards is 48 large
-row reads plus the page itself. Under load this saturates the database
-connection pool with *image* traffic before a single query about listings has
-run, and it saturates the container's outbound bandwidth long before CPU.
-
-This was the right trade to get listing working with nothing to configure,
-and it is the first thing to change. **Move to Cloudflare R2** (S3-compatible,
-no egress fee, same account as the CDN in front of the site). The route
-`/api/photos/[id]` stays as the URL shape and becomes a 302 to R2, so nothing
-in the pages changes.
+Every picture is a `SELECT bytes FROM listing_photos` served from the API.
+The split moved that load off the web container, and Cloudflare in front of
+`api.craftgali.com` will cache them (they are immutable per id, `max-age` a
+year), so the API only serves each picture once per edge. That buys time; it
+does not fix it. **Move to Cloudflare R2.** The URL shape stays; the handler
+in `apps/api/src/routes/media.ts` becomes a redirect. Half a day.
 
 ### 2. Nothing is cached — bites at the same time
 
-Every public page — feed, storefront, listing — is rendered fresh per request
-with `cache-control: no-store`. Cloudflare caches the static chunks and
-nothing else. The Coolify box is one region; Neon is in Singapore; users are
-in India. Each request is two intercontinental round-trips before a byte is
-sent.
+Every public page is rendered fresh per request. Two layers, in order:
 
-Two layers, in order:
+- **Cloudflare cache rules** for `/artist/*` and `/listing/*` on the web
+  host with a short TTL, bypassing when `cg_session` is present. Signed-out
+  traffic — most of it — then never reaches either container.
+- **API response caching.** `/v1/storefronts/:handle/page` and
+  `/v1/listings/:id/page` for an anonymous caller are pure functions of the
+  database. A `Cache-Control: s-maxage=60` on those when there is no bearer
+  header, plus the same Cloudflare rules on the API host, lets the web server
+  render a hot page without touching Postgres.
 
-- **Next tag cache.** Storefront and listing pages can render with
-  `revalidate: 60` and a tag per handle/listing; every write action already
-  calls `revalidatePath`, so switching those to `revalidateTag` makes the
-  cache correct, not just fast. The feed stays dynamic — it depends on the
-  viewer's city cookie.
-- **Cloudflare cache rules** for `/artist/*` and `/listing/*` with a short
-  TTL, bypassing when `cg_session` is present. Signed-out traffic — which is
-  most of it — then never reaches the container at all.
+### 3. Rate limiting writes a row per attempt — bites at thousands
 
-### 3. The feed loaded everything — fixed in this pass
+`auth_attempts` is a table. It is written on every sign-in, save, follow and
+upload. At real scale this is a Redis `INCR` with a TTL. The interface in
+`apps/api/src/ratelimit.ts` does not change when it is.
 
-The discover page used to fetch every live listing and filter in the browser.
-It now asks Postgres for one page of 48, already narrowed to the buyer's
-radius (resolved to a set of city slugs) and search term, on
-`idx_listings_feed`. The seeded comp pieces still ride behind page one so the
-demo stays populated; they are a fixed few dozen rows and cost nothing.
+### 4. Chat fan-out — bites when replicas multiply
 
-### 4. Auth ran three queries per page — fixed in this pass
+Each API replica holds one LISTEN session and fans notifications out in
+memory. NOTIFY reaches every session, so this is correct across replicas
+with no extra infrastructure. It is one Postgres connection per replica,
+which is fine until there are dozens; Redis pub/sub is the step after that.
 
-`currentUser()` had eighteen call sites — header, layout, page — and each
-was a fresh `SELECT`. It is now wrapped in React's `cache()`, so a request
-hits the users table once however many components ask. This is the correct
-scope: fresh per request, once per request.
+### 5. More instances — a slider now
 
-### 5. Rate limiting writes a row per attempt — bites at thousands
-
-`auth_attempts` is written on every sign-in, save, follow and upload. It is
-swept lazily and now indexed on `occurred_at`, which is enough for a while.
-At real scale this is a Redis `INCR` with a TTL, not a table. Upstash gives
-that with an HTTP API and no connection pool to manage from a serverless-ish
-container.
-
-### 6. One container — bites last
-
-Coolify can run several replicas of the same image behind Traefik. The app
-is already stateless (sessions are a signed cookie, drafts are in the
-browser, uploads go to the database), the migration entrypoint takes an
-advisory lock so replicas can start together, and the pool is `max: 5` per
-process so Neon's pooler absorbs the fan-out. Scaling out is a slider.
-
-What is **not** ready for that: the rate limiter and any future in-memory
-cache. Both must be in Redis before a second replica is honest.
+Both services are stateless. The API pool is small (`max: 8`) so Neon's
+pooler absorbs the fan-out. Migrations take an advisory lock, so replicas
+can start together. Scale the API first: it does all the work, and the web
+server is mostly waiting on it.
 
 ## What to do, in order
 
 | # | Change | Why now | Effort |
 |---|---|---|---|
-| 1 | Cloudflare R2 for photos, covers, avatars | Everything else is bounded by this | a day |
-| 2 | `revalidateTag` + Cloudflare cache rules on public pages | Turns 2 s into 50 ms for signed-out traffic | half a day |
-| 3 | Redis (Upstash) for rate limiting | Prerequisite for replicas | half a day |
-| 4 | Move the Coolify box to Mumbai; consider Neon's Mumbai region | Two intercontinental hops per request today | an afternoon |
-| 5 | Second replica | Only after 1–3 | a slider |
+| 1 | Cloudflare cache rules on both hosts | Signed-out traffic stops reaching the containers | an hour |
+| 2 | Cloudflare R2 for photos, covers, avatars | Everything else is bounded by this | half a day |
+| 3 | `s-maxage` on anonymous page endpoints | Turns a hot storefront into an edge hit | an hour |
+| 4 | Redis (Upstash) for rate limiting | One connection, not one row per attempt | half a day |
+| 5 | Second API replica | Only after 1–4 | a slider |
 | 6 | Neon read replica for the feed | Only when the pooler shows contention | a day |
-
-Do not build the Go backend for scale reasons. It would double the operational
-surface for no throughput gain — the database is the bottleneck, not the
-language rendering HTML. Build it when the Flutter app needs an API the web
-app does not, and not before.
 
 ## Load-testing before believing any of this
 
 Before and after each step, run k6 or autocannon against `/discover`,
-`/artist/anaya` and `/listing/<real id>` from a machine in India. Record
-p50/p95 TTFB and requests-per-second at the point errors begin. Without those
-two numbers, every claim in this document — including this one — is a guess.
+`/artist/anaya` and `/listing/<real id>` on the web host, and
+`/v1/feed`, `/v1/storefronts/anaya/page` on the API host, from a machine in
+India. Record p50/p95 TTFB and requests-per-second at the point errors
+begin. Without those numbers every claim here is a guess.

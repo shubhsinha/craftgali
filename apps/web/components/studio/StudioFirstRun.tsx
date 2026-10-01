@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Greeting } from "./Greeting";
 import { CopyLink } from "./CopyLink";
-import type { Studio } from "@/lib/types";
+import type { Studio } from "@craftgali/shared/types";
 
 /**
  * What a seller sees on the day they open their shop.

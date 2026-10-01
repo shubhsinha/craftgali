@@ -4,7 +4,8 @@ import { useRef, useState } from "react";
 import { useFormState } from "react-dom";
 import { SubmitButton } from "@/components/auth/SubmitButton";
 import { updateShopDetailsAction, uploadShopMediaAction } from "@/lib/actions/storefront";
-import type { ListingState } from "@/lib/plans";
+import { mediaUrl } from "@/lib/media";
+import type { ListingState } from "@craftgali/shared/plans";
 
 const EMPTY: ListingState = null;
 
@@ -84,7 +85,7 @@ function MediaSlot({
   const [preview, setPreview] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
 
-  const shown = preview ?? (currentId ? `/api/media/${currentId}` : null);
+  const shown = preview ?? (currentId ? mediaUrl(currentId) : null);
 
   return (
     <form action={action} className={`cg-slot-media cg-slot-media--${kind}`}>

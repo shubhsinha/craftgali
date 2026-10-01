@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { SAFE_ZONES } from "@/lib/sample-data";
+import { SAFE_ZONES } from "@craftgali/shared/sample-data";
 
 export const metadata: Metadata = {
   title: "Guidelines",

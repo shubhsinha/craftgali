@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { FOUNDING } from "@/lib/sample-data";
+import { FOUNDING } from "@craftgali/shared/sample-data";
 import { currentUser } from "@/lib/auth";
-import { CITIES, DEFAULT_CITY } from "@/lib/cities";
+import { CITIES, DEFAULT_CITY } from "@craftgali/shared/cities";
 import { StudioForm } from "./StudioForm";
 
 export const metadata: Metadata = { title: "Open your studio" };

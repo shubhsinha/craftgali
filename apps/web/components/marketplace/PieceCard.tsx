@@ -2,7 +2,7 @@ import Link from "next/link";
 import { PinIcon } from "@/components/shell/icons";
 import { SaveButton } from "./SaveButton";
 import { pieceImage } from "@/lib/media";
-import type { Piece } from "@/lib/types";
+import type { Piece } from "@craftgali/shared/types";
 
 export function rupees(amount: number) {
   return `₹${amount.toLocaleString("en-IN")}`;

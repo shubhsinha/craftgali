@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { cityBySlug, DEFAULT_CITY, DEFAULT_RADIUS, type City } from "./cities";
+import { cityBySlug, DEFAULT_CITY, DEFAULT_RADIUS, type City } from "@craftgali/shared/cities";
 
 /**
  * Where the buyer is shopping from.

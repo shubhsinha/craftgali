@@ -1,16 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import type { StudioResponse } from "@craftgali/shared/contracts";
+import { FREE_SLOTS } from "@craftgali/shared/plans";
 import { NewPieceForm } from "./NewPieceForm";
-import { FREE_SLOTS } from "@/lib/plans";
+import { api } from "@/lib/api";
 import { requireSeller } from "@/lib/guard";
-import { liveCount } from "@/lib/listings";
 
 export const metadata: Metadata = { title: "List a piece" };
 
 export default async function Page() {
-  const user = await requireSeller("/sell/pieces/new");
-  const live = await liveCount(user.handle);
-  const left = Math.max(0, FREE_SLOTS - live);
+  await requireSeller("/sell/pieces/new");
+  const { liveCount } = await api<StudioResponse>("/me/studio");
+  const left = Math.max(0, FREE_SLOTS - liveCount);
 
   return (
     <main className="cg-compose">

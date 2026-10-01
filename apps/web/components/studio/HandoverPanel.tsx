@@ -3,8 +3,8 @@
 import { useFormState } from "react-dom";
 import { SubmitButton } from "@/components/auth/SubmitButton";
 import { updateHandoverAction } from "@/lib/actions/listings";
-import { CITIES } from "@/lib/cities";
-import type { ListingState } from "@/lib/plans";
+import { CITIES } from "@craftgali/shared/cities";
+import type { ListingState } from "@craftgali/shared/plans";
 
 const EMPTY: ListingState = null;
 

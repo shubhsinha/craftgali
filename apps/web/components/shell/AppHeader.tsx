@@ -1,9 +1,8 @@
 import { Suspense } from "react";
 import { Logotype } from "@/components/brand/Wordmark";
-import { currentUser } from "@/lib/auth";
+import { session } from "@/lib/auth";
 import { readPlace } from "@/lib/place";
 import { CityPicker } from "./CityPicker";
-import { unreadCount } from "@/lib/messages";
 import { AccountMenu } from "./AccountMenu";
 import { SearchField } from "./SearchField";
 import { ThemeControls } from "./ThemeControls";
@@ -14,9 +13,10 @@ import { ThemeControls } from "./ThemeControls";
  * a buyer touches on every screen.
  */
 export async function AppHeader() {
-  const user = await currentUser();
+  const me = await session();
+  const user = me?.user ?? null;
+  const unread = me?.unread ?? 0;
   const place = readPlace();
-  const unread = user ? await unreadCount(user.id) : 0;
 
   return (
     <header className="cg-appbar">

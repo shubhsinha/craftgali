@@ -3,7 +3,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AuthPanel } from "@/components/auth/AuthPanel";
 import { currentUser } from "@/lib/auth";
-import { mailIsConfigured } from "@/lib/mail";
+import { api } from "@/lib/api";
+import type { MetaResponse } from "@craftgali/shared/contracts";
 import { ForgotPasswordForm } from "./ForgotPasswordForm";
 
 export const metadata: Metadata = {
@@ -13,6 +14,7 @@ export const metadata: Metadata = {
 
 export default async function ForgotPasswordPage() {
   if (await currentUser()) redirect("/settings");
+  const meta = await api<MetaResponse>("/meta", { auth: false });
 
   return (
     <AuthPanel
@@ -26,7 +28,7 @@ export default async function ForgotPasswordPage() {
     >
       {/* Read on the server: whether a mail provider exists is an operator's
           business, not something to hand to every visitor. */}
-      <ForgotPasswordForm mailConfigured={mailIsConfigured()} />
+      <ForgotPasswordForm mailConfigured={meta.mailConfigured} />
     </AuthPanel>
   );
 }

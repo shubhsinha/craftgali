@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { pieceImage, placeholder } from "@/lib/media";
-import type { Piece } from "@/lib/types";
+import type { Piece } from "@craftgali/shared/types";
 
 /**
  * The plate and its thumbnail strip. The artwork sits on a mat inside a white

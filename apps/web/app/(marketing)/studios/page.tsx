@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { placeholder } from "@/lib/media";
-import { STUDIOS, shelfFor } from "@/lib/sample-data";
-import { SKINS } from "@/lib/skins";
-import { ratingsForShops } from "@/lib/reviews";
+import { STUDIOS, shelfFor } from "@craftgali/shared/sample-data";
+import { SKINS } from "@craftgali/shared/skins";
+import type { ShopRating } from "@craftgali/shared/contracts";
+import { api } from "@/lib/api";
 
 export const metadata: Metadata = {
   title: "Studios",
@@ -18,7 +19,14 @@ export const dynamic = "force-dynamic";
 /** The directory behind the landing page's storefront strip. */
 export default async function StudiosPage() {
   /* One query for the whole page, rather than a rating lookup per row. */
-  const ratings = await ratingsForShops(STUDIOS.map((studio) => studio.handle));
+  const ratings = new Map(
+    Object.entries(
+      await api<Record<string, ShopRating>>("/storefronts/ratings", {
+        auth: false,
+        query: { handles: STUDIOS.map((studio) => studio.handle).join(",") },
+      }),
+    ),
+  );
 
   return (
     <main className="cg-doc cg-studios">

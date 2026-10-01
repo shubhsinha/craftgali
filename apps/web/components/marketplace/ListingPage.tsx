@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { placeholder } from "@/lib/media";
 import type { Place } from "@/lib/place";
-import type { Review, ShopRating, ReviewStanding } from "@/lib/reviews";
+import type { Review, ShopRating, ReviewStanding } from "@craftgali/shared/contracts";
 import { ReviewForm } from "./ReviewForm";
 import { SaveButton } from "./SaveButton";
 import { ShareButton } from "./ShareButton";
-import { alsoBy, studioFor } from "@/lib/sample-data";
-import type { Piece } from "@/lib/types";
+import { alsoBy, studioFor } from "@craftgali/shared/sample-data";
+import type { Piece } from "@craftgali/shared/types";
 import { Gallery } from "./Gallery";
 import { PieceCard, rupees } from "./PieceCard";
 

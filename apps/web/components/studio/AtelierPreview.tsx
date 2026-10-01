@@ -6,8 +6,8 @@ import {
   ToranDivider,
 } from "@/components/brand/Heritage";
 import { placeholder } from "@/lib/media";
-import type { Heritage } from "@/lib/skins";
-import type { Piece, SkinId, SkinMode, Studio } from "@/lib/types";
+import type { Heritage } from "@craftgali/shared/skins";
+import type { Piece, SkinId, SkinMode, Studio } from "@craftgali/shared/types";
 
 function rupees(amount: number) {
   return `₹${amount.toLocaleString("en-IN")}`;

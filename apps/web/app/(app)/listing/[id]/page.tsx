@@ -1,24 +1,29 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import type { ListingPageResponse } from "@craftgali/shared/contracts";
 import { ListingPage } from "@/components/marketplace/ListingPage";
-import { pieceBySlugOrId } from "@/lib/listings";
-import { pieceById } from "@/lib/sample-data";
+import { api, ApiError } from "@/lib/api";
 import { readPlace } from "@/lib/place";
-import { currentUser } from "@/lib/auth";
-import { isSaved, saveCounts } from "@/lib/saves";
-import { ratingForShop, reviewsForShop, standing } from "@/lib/reviews";
-import { cityBySlug, distanceKm } from "@/lib/cities";
-import type { Piece } from "@/lib/types";
 
-/** A real listing first, then the seeded comp pieces behind it. */
-async function resolve(id: string): Promise<Piece | null> {
-  return (await pieceBySlugOrId(id)) ?? pieceById(id) ?? null;
+/* Real listings and seeded comp pieces both resolve in the API, which measures
+   the handover distance from the buyer's place and says whether the viewer
+   may save or review it. */
+async function load(id: string): Promise<ListingPageResponse | null> {
+  const place = readPlace();
+  try {
+    return await api<ListingPageResponse>(`/listings/${encodeURIComponent(id)}/page`, {
+      query: { lat: place.point.lat, lng: place.point.lng },
+    });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
 }
 
 export async function generateMetadata({ params }: { params: { id: string } }): Promise<Metadata> {
-  const piece = await resolve(params.id);
-  if (!piece) return { title: "Listing" };
-
+  const data = await load(params.id);
+  if (!data) return { title: "Listing" };
+  const { piece } = data;
   return {
     title: piece.title,
     description: `${piece.medium} · ${piece.dimensions} — from ${piece.studio.name}.`,
@@ -26,39 +31,19 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
 }
 
 export default async function Page({ params }: { params: { id: string } }) {
-  const piece = await resolve(params.id);
-  if (!piece) notFound();
-
-  /* The buy rail says how far the handover is, so it needs the buyer's place. */
-  const place = readPlace();
-  const city = piece.citySlug ? cityBySlug(piece.citySlug) : null;
-  const measured = city
-    ? { ...piece, distanceKm: Math.round(distanceKm(place.point, city) * 10) / 10 }
-    : piece;
-
-  /* A real listing has a row to key saves and reviews on; a seeded comp piece
-     does not, so those controls are simply absent there rather than broken. */
-  const real = Boolean(piece.photoIds);
-  const viewer = await currentUser();
-
-  const [rating, reviews, review, saved, counts] = await Promise.all([
-    ratingForShop(piece.studio.handle),
-    reviewsForShop(piece.studio.handle, 6),
-    real && viewer ? standing(viewer.id, piece.id) : Promise.resolve(undefined),
-    real && viewer ? isSaved(viewer.id, piece.id) : Promise.resolve(false),
-    real ? saveCounts([piece.id]) : Promise.resolve(new Map<string, number>()),
-  ]);
+  const data = await load(params.id);
+  if (!data) notFound();
 
   return (
     <ListingPage
-      piece={measured}
-      place={place}
-      rating={rating}
-      reviews={reviews}
-      standing={review}
-      saved={saved}
-      saveCount={counts.get(piece.id) ?? 0}
-      savable={real}
+      piece={data.piece}
+      place={readPlace()}
+      rating={data.rating}
+      reviews={data.reviews}
+      standing={data.standing}
+      saved={data.saved}
+      saveCount={data.saveCount}
+      savable={data.savable}
     />
   );
 }

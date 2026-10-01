@@ -5,7 +5,7 @@ import { useFormState } from "react-dom";
 import { SubmitButton } from "@/components/auth/SubmitButton";
 import { PhotoPicker } from "@/components/studio/PhotoPicker";
 import { createListingAction } from "@/lib/actions/listings";
-import { MAX_PHOTOS, MAX_PHOTO_MB, type ListingState } from "@/lib/plans";
+import { MAX_PHOTOS, MAX_PHOTO_MB, type ListingState } from "@craftgali/shared/plans";
 
 const EMPTY: ListingState = null;
 

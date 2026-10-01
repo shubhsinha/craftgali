@@ -1,74 +1,98 @@
 # Deploying CraftGali
 
-Coolify, one application, built from the repository root.
+Two Coolify applications, both built from the repository root, on two
+hostnames under one domain.
 
-## Coolify settings
+| | web | api |
+|---|---|---|
+| Dockerfile | `/Dockerfile` | `/Dockerfile.api` |
+| Base directory | `/` (repo root) | `/` (repo root) |
+| Port | `3000` | `3001` |
+| Hostname (example) | `craftgali.com` | `api.craftgali.com` |
 
-| Field | Value |
-|---|---|
-| Build pack | Dockerfile |
-| Base directory | `/` (the repository root, **not** `apps/web`) |
-| Dockerfile location | `/Dockerfile` |
-| Port | `3000` |
+The build context has to be the repo root because both apps depend on
+`packages/shared`, which sits beside them in the npm workspace.
 
-The build context has to be the repo root because the schema lives in
-`apps/backend/migrations`, outside `apps/web`.
+Deploy the **API first** on any change that touches the contract: the web
+app calls it, not the other way round.
 
-## Environment
-
-Set these in Coolify, not in a file. `.env.local` is gitignored and excluded
-from the image, so nothing is inherited from a developer's machine.
+## Environment — API
 
 | Variable | Required | Notes |
 |---|---|---|
-| `DATABASE_URL` | yes | Neon pooler endpoint is fine. Keep `sslmode=require`. |
-| `AUTH_SECRET` | yes | **Generate a fresh one.** Reusing the dev value makes a dev session cookie valid in production. `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
-| `SITE_ORIGIN` | yes | `https://your-domain`. Password-reset links are built from it; unset, they point at localhost. |
-| `RESEND_API_KEY` | for reset | Without it, reset links are written to the container log instead of sent. |
-| `MAIL_FROM` | for reset | e.g. `CraftGali <no-reply@your-domain>` |
-| `SERVER_ACTION_ORIGINS` | only if needed | See below. |
-| `DATABASE_URL_DIRECT` | only if not Neon | Chat uses Postgres `LISTEN/NOTIFY`, which PgBouncer's transaction mode silently drops. By default the app derives the direct endpoint by removing `-pooler` from `DATABASE_URL`, which is Neon's convention. Any other host sets this explicitly. |
+| `DATABASE_URL` | yes | Neon pooler endpoint. Keep `sslmode=require`. |
+| `DATABASE_URL_DIRECT` | only if not Neon | Chat uses `LISTEN/NOTIFY`, which PgBouncer drops. Derived by removing `-pooler` from `DATABASE_URL` by default. |
+| `AUTH_SECRET` | yes | **Same value on both apps.** `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
+| `WEB_ORIGIN` | yes | `https://craftgali.com`. Comma-separate several. Allowed through CORS with credentials; the first builds reset links. |
+| `INTERNAL_API_KEY` | yes in production | **Same value on both apps.** Lets the web server state the end user's IP for rate limiting. |
+| `RESEND_API_KEY`, `MAIL_FROM` | for reset | Without them, reset links go to the container log. |
 
-None of these are needed at build time, and none should be build arguments —
-a build-time secret is baked into the image.
+## Environment — web
+
+| Variable | Required | Notes |
+|---|---|---|
+| `API_URL` | yes | Where **this server** reaches the API. Coolify's internal hostname is fine and faster than going round through Cloudflare. |
+| `NEXT_PUBLIC_API_URL` | recommended | Where the **browser** reaches the API: `https://api.craftgali.com`. **Build argument**, not a secret. Unset, pictures and the chat stream go through the web server's proxy routes. |
+| `COOKIE_DOMAIN` | recommended | `.craftgali.com`. Lets the session cookie reach the API so the chat stream opens directly. Unset, the stream is proxied. |
+| `AUTH_SECRET` | yes | Same as the API's. |
+| `SITE_ORIGIN` | yes | `https://craftgali.com`. Drives the cookie's `Secure` flag. |
+| `INTERNAL_API_KEY` | yes in production | Same as the API's. |
+| `SERVER_ACTION_ORIGINS` | only if needed | See below. |
+
+No secret is needed at build time on either image. `NEXT_PUBLIC_API_URL` is
+the one build argument, and it is public by nature.
 
 ## Migrations
 
-The entrypoint runs them before starting the server, so it is impossible to
-ship code that expects a column the database does not have. They are
-idempotent and take a Postgres advisory lock, so several replicas starting
-together is safe: the first applies, the rest find nothing to do.
+The API container's entrypoint applies `apps/api/migrations/*.sql` before
+starting the server, so it is impossible to ship an API that expects a
+column the database does not have. They are idempotent and take an advisory
+lock, so several replicas starting together is safe. The web container runs
+none.
 
-Nothing to configure. To watch it, read the container log on first boot —
-it prints `skip`/`apply` per file, then `migrate: up to date`.
+To watch it, read the API container log on first boot: `skip`/`apply` per
+file, then `migrate: up to date`.
+
+## Local development
+
+```
+npm install                       # once, at the repo root
+cp apps/api/.env.example apps/api/.env.local     # fill in DATABASE_URL, AUTH_SECRET
+cp apps/web/.env.example apps/web/.env.local     # same AUTH_SECRET
+npm run migrate                   # applies the schema
+npm run seed                      # accounts you can sign in as
+npm run dev:api                   # :3001
+npm run dev:web                   # :3000
+```
+
+`infra/docker-compose.yml` runs Postgres and both images together for
+checking the containers, not for day-to-day work.
 
 ## If sign-in fails with "Invalid Server Actions request"
 
-Next refuses a server action whose `origin` header does not match the host it
-was forwarded under. That is the CSRF defence, and it is the one thing a
-reverse proxy in front of this app can get wrong. Traefik normally forwards
-`x-forwarded-host` correctly — but if it does not, **every** form on the site
-fails, because the whole app is server actions.
+Next refuses a server action whose `origin` header does not match the host
+it was forwarded under. Traefik normally forwards `x-forwarded-host`
+correctly; if it does not, every form on the site fails. Set
 
-The fix is one variable:
+    SERVER_ACTION_ORIGINS=craftgali.com,www.craftgali.com
 
-    SERVER_ACTION_ORIGINS=your-domain.com,www.your-domain.com
+on the web app. Host names only, no scheme.
 
-Host names only, no scheme. Check the container log first: Next prints exactly
-which two values it compared.
+## If the chat shows "Reconnecting…" forever
+
+The browser could not open the stream. Check, in order: `NEXT_PUBLIC_API_URL`
+was set **at build time**; `COOKIE_DOMAIN` is the shared parent domain;
+`WEB_ORIGIN` on the API lists the web app's exact origin (scheme included).
+Unset the first two and the stream falls back to the web server's proxy,
+which needs none of that.
 
 ## Known limits
 
-**Photographs are stored in Postgres**, as `bytea` in `listing_photos`, and
-served from `/api/photos/[id]`. That was the right trade while there was no
-object storage to configure, and it survives a deploy where a written file
-would not — but at up to 6 x 4 MB per listing, **Neon's 0.5 GB free tier holds
-roughly twenty listings**. Moving this to object storage (R2 is cheapest) is
-the first thing to do once real sellers are uploading.
+**Photographs are stored in Postgres** and served by the API. Cloudflare
+caches them at the edge, but Neon's free tier holds roughly twenty listings.
+R2 is next — see docs/architecture.md.
 
-**Mail has no provider until `RESEND_API_KEY` is set.** Everything else works;
-password reset is the only flow that silently degrades, and it degrades to a
-log line rather than an error.
+**Mail has no provider until `RESEND_API_KEY` is set.** Password reset
+degrades to a log line rather than an error.
 
-**Google sign-in, offers, messaging and billing do not exist yet.** The buttons
-that would start them say so.
+**Google sign-in, offers and billing do not exist yet.**

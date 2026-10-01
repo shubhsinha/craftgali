@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useFormState } from "react-dom";
 import { SubmitButton } from "@/components/auth/SubmitButton";
 import { writeReviewAction } from "@/lib/actions/reviews";
-import type { ListingState } from "@/lib/plans";
+import type { ListingState } from "@craftgali/shared/plans";
 
 const EMPTY: ListingState = null;
 

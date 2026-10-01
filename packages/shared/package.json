@@ -1,0 +1,10 @@
+{
+  "name": "@craftgali/shared",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Types, wire contracts and pure domain rules used by both the web app and the API. No runtime dependencies, no I/O.",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  }
+}

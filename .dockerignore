@@ -1,13 +1,14 @@
 .git
 .github
+.claude
 docs
 sample
+infra
 **/node_modules
 **/.next
+**/dist
 **/.env.local
 **/.env
 apps/mobile
-apps/backend/cmd
-apps/backend/internal
-apps/backend/pkg
 **/*.md
+**/*.tsbuildinfo

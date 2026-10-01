@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { pieceImage } from "@/lib/media";
-import type { Piece } from "@/lib/types";
+import type { Piece } from "@craftgali/shared/types";
 
 function rupees(amount: number) {
   return `₹${amount.toLocaleString("en-IN")}`;

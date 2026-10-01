@@ -1,0 +1,46 @@
+# CraftGali — the API (Node, Hono).
+#
+# Built from the repository root for the same reason as the web image: the
+# shared package sits beside it. Point Coolify's build context at the repo
+# root and its Dockerfile at this file.
+
+# ---------------------------------------------------------------- deps ---
+FROM node:20-alpine AS deps
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY apps/api/package.json apps/api/
+COPY packages/shared/package.json packages/shared/
+RUN npm ci --workspace=apps/api --include-workspace-root=false
+
+# --------------------------------------------------------------- build ---
+FROM node:20-alpine AS builder
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY package.json ./
+COPY packages/shared packages/shared
+COPY apps/api apps/api
+# esbuild bundles the server and the migration runner into two files each
+# carrying every dependency they reach, so the runtime image has no
+# node_modules at all.
+RUN npm run build --workspace=apps/api
+
+# ------------------------------------------------------------- runtime ---
+FROM node:20-alpine AS runner
+WORKDIR /app
+
+ENV NODE_ENV=production
+ENV PORT=3001
+
+RUN addgroup -g 1001 -S nodejs && adduser -S api -u 1001
+
+COPY --from=builder --chown=api:nodejs /app/apps/api/dist/server.cjs ./server.cjs
+COPY --from=builder --chown=api:nodejs /app/apps/api/dist/migrate.cjs ./migrate.cjs
+COPY --chown=api:nodejs apps/api/migrations ./migrations
+COPY --chown=api:nodejs apps/api/entrypoint.sh ./entrypoint.sh
+RUN chmod +x ./entrypoint.sh
+
+USER api
+EXPOSE 3001
+
+# Applies migrations, then starts. Several replicas starting together is safe.
+ENTRYPOINT ["./entrypoint.sh"]

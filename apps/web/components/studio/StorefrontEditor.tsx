@@ -13,11 +13,11 @@ import {
   type Heritage,
   type HeritageId,
   type SkinDraft,
-} from "@/lib/skins";
-import type { Piece, SkinId, SkinMode, Studio } from "@/lib/types";
+} from "@craftgali/shared/skins";
+import type { Piece, SkinId, SkinMode, Studio } from "@craftgali/shared/types";
 import { useFormState } from "react-dom";
 import { publishSkinAction } from "@/lib/actions/storefront";
-import type { ListingState } from "@/lib/plans";
+import type { ListingState } from "@craftgali/shared/plans";
 import { AtelierPreview } from "./AtelierPreview";
 import { HandoverPanel } from "./HandoverPanel";
 import { ShopDetailsPanel } from "./ShopDetailsPanel";

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { rupees } from "@/components/marketplace/PieceCard";
 import { placeholder } from "@/lib/media";
-import { DASHBOARD, pieceById } from "@/lib/sample-data";
+import { DASHBOARD, pieceById } from "@craftgali/shared/sample-data";
 import { CopyLink } from "./CopyLink";
 import { Greeting } from "./Greeting";
 

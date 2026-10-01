@@ -1,141 +1,63 @@
 openapi: "3.0.3"
 info:
-  title: Craftgali API
-  version: 0.1.0
-  description: REST API for the Craftgali marketplace
+  title: CraftGali API
+  version: 1.0.0
+  description: |
+    The service behind craftgali.com. The web app calls it server-side with a
+    bearer token; the browser calls it directly only for pictures and the
+    chat stream, with the session cookie, which is honoured on GET only.
+
+    Response and request shapes are the TypeScript interfaces in
+    packages/shared/src/contracts.ts — that file is the contract; this one
+    lists the routes. Every non-2xx body is `{ error, field?, code? }`.
 servers:
-  - url: http://localhost:8080/api/v1
-    description: Local development
-
-paths:
-  /health:
-    get:
-      summary: Health check
-      responses:
-        '200':
-          description: OK
-
-  /auth/register:
-    post:
-      summary: Register new user
-      tags: [Auth]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [email, password, role]
-              properties:
-                email:    { type: string, format: email }
-                password: { type: string, minLength: 8 }
-                role:     { type: string, enum: [artist, collector] }
-      responses:
-        '201': { description: User created }
-        '409': { description: Email already exists }
-
-  /auth/login:
-    post:
-      summary: Login and receive JWT
-      tags: [Auth]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [email, password]
-              properties:
-                email:    { type: string, format: email }
-                password: { type: string }
-      responses:
-        '200':
-          description: JWT token
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  token: { type: string }
-
-  /listings:
-    get:
-      summary: List artworks with location/radius filtering
-      tags: [Listings]
-      parameters:
-        - name: lat
-          in: query
-          schema: { type: number }
-        - name: lng
-          in: query
-          schema: { type: number }
-        - name: radius_km
-          in: query
-          schema: { type: number }
-      responses:
-        '200':
-          description: Paginated listings
-
-    post:
-      summary: Create new listing (artist only)
-      tags: [Listings]
-      security: [{ bearerAuth: [] }]
-      responses:
-        '201': { description: Listing created }
-
-  /auctions:
-    post:
-      summary: Create auction for a listing
-      tags: [Auctions]
-      security: [{ bearerAuth: [] }]
-      responses:
-        '201': { description: Auction created }
-
-  /auctions/{id}/bid:
-    post:
-      summary: Place a bid
-      tags: [Auctions]
-      security: [{ bearerAuth: [] }]
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200': { description: Bid placed }
-        '409': { description: Bid too low or auction ended }
-
-  /escrow:
-    post:
-      summary: Create escrow transaction (UPI)
-      tags: [Escrow]
-      security: [{ bearerAuth: [] }]
-      responses:
-        '201': { description: Escrow created }
-
-  /messages:
-    get:
-      summary: List conversations
-      tags: [Messaging]
-      security: [{ bearerAuth: [] }]
-      responses:
-        '200': { description: Conversations list }
-
-  /portfolio/{username}:
-    get:
-      summary: Public artist portfolio
-      tags: [Portfolio]
-      parameters:
-        - name: username
-          in: path
-          required: true
-          schema: { type: string }
-      responses:
-        '200': { description: Artist portfolio }
-
+  - url: https://api.craftgali.com/v1
+  - url: http://localhost:3001/v1
+security:
+  - bearer: []
 components:
   securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
+    bearer: { type: http, scheme: bearer }
+paths:
+  /health: { get: { summary: Liveness, security: [] } }
+  /meta: { get: { summary: Operator facts the web app renders on (mailConfigured), security: [] } }
+  /me: { get: { summary: The signed-in user and their unread count → MeResponse } }
+
+  /auth/register: { post: { summary: Create an account → AuthResponse (201), security: [] } }
+  /auth/sign-in: { post: { summary: Sign in → AuthResponse, security: [] } }
+  /auth/sign-out-everywhere: { post: { summary: Revoke every session (204) } }
+  /auth/password/forgot: { post: { summary: Send a reset link (202, always), security: [] } }
+  /auth/password/reset: { post: { summary: Spend a reset link → AuthResponse, security: [] } }
+  /auth/password/change: { post: { summary: Change password, revoke other sessions → AuthResponse } }
+
+  /feed: { get: { summary: One page of the discover feed → FeedResponse (query stream, q, page, lat, lng, radiusKm), security: [] } }
+  /listings/{id}/page: { get: { summary: Everything the listing page shows → ListingPageResponse, security: [] } }
+  /listings/{id}/save: { post: { summary: Toggle a save → SaveToggleResponse } }
+  /listings/{id}/review: { put: { summary: Leave or edit a review (buyer of record only) → DoneResponse } }
+
+  /storefronts: { post: { summary: Open a storefront (201); 409 code already-seller } }
+  /storefronts/ratings: { get: { summary: Ratings for several handles → Record<handle, ShopRating>, security: [] } }
+  /storefronts/{handle}/page: { get: { summary: Everything the storefront shows → StorefrontPageResponse, security: [] } }
+  /storefronts/{handle}/follow: { post: { summary: Toggle a follow → FollowToggleResponse } }
+
+  /me/saved: { get: { summary: The buyer's saved list and unreviewed purchases → SavedPageResponse } }
+  /me/studio: { get: { summary: The seller's shop, own shelf and stored row → StudioResponse } }
+  /me/pieces:
+    get: { summary: Every piece the seller owns, with save counts → OwnPiecesResponse }
+    post: { summary: List a piece (multipart, photos[]) → CreatedListingResponse (201) }
+  /me/pieces/{id}/status: { patch: { summary: live / sold / archived → DoneResponse } }
+  /me/storefront/handover: { patch: { summary: City and neighbourhood → DoneResponse } }
+  /me/storefront/details: { patch: { summary: Tagline and bio → DoneResponse } }
+  /me/storefront/media: { put: { summary: Cover or avatar (multipart kind, file) → DoneResponse } }
+  /me/storefront/skin: { put: { summary: Publish hue, mode and heritage → DoneResponse } }
+
+  /me/inbox: { get: { summary: Threads the viewer is part of → InboxResponse } }
+  /threads: { post: { summary: Find or open a thread (about listing id, or to handle) → OpenedThreadResponse (201) } }
+  /threads/{id}:
+    get: { summary: The thread and its messages; marks them read → ThreadResponse }
+  /threads/{id}/read: { post: { summary: Mark read (204) } }
+  /threads/{id}/messages: { post: { summary: Send → SentMessageResponse (201) } }
+  /threads/{id}/stream: { get: { summary: Server-Sent Events; `message` events carry a Message. Cookie auth accepted. } }
+
+  /photos/{id}: { get: { summary: A listing photograph; immutable, cached a year, security: [] } }
+  /media/{id}: { get: { summary: A shop cover or avatar; immutable, security: [] } }

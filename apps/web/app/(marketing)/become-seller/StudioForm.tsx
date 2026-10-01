@@ -4,14 +4,14 @@ import { useState } from "react";
 import { useFormState } from "react-dom";
 import { SubmitButton } from "@/components/auth/SubmitButton";
 import { openStudioAction, type FormState } from "@/lib/actions/auth";
-import { CITIES } from "@/lib/cities";
+import { CITIES } from "@craftgali/shared/cities";
 import {
   checkHandle,
   normaliseHandle,
   suggestHandle,
   HANDLE_MAX,
   STUDIO_CATEGORIES as CATEGORIES,
-} from "@/lib/handles";
+} from "@craftgali/shared/handles";
 
 const EMPTY: FormState = null;
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { Piece } from "@/lib/types";
+import type { Piece } from "@craftgali/shared/types";
 import { WorkCard } from "./WorkCard";
 
 type Tab = "all" | "live" | "sold";

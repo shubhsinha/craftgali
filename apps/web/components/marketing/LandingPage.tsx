@@ -6,11 +6,13 @@ import {
   ToranDivider,
 } from "@/components/brand/Heritage";
 import { PieceCard } from "@/components/marketplace/PieceCard";
-import { PinIcon, SearchIcon } from "@/components/shell/icons";
-import { FOUNDING, PIECES, showcaseStudios, VIEWER } from "@/lib/sample-data";
-import { SKINS } from "@/lib/skins";
+import { SearchIcon } from "@/components/shell/icons";
+import { CityPicker } from "@/components/shell/CityPicker";
+import { FOUNDING, PIECES, showcaseStudios } from "@craftgali/shared/sample-data";
+import { SKINS } from "@craftgali/shared/skins";
 import { placeholder } from "@/lib/media";
-import type { Stream } from "@/lib/types";
+import type { Stream } from "@craftgali/shared/types";
+import type { Place } from "@/lib/place";
 
 /**
  * P1 — the logged-out landing page.
@@ -20,10 +22,10 @@ import type { Stream } from "@/lib/types";
  * medallion, the rangoli rule and the toran carry the craft reading so the
  * glass surfaces themselves can stay plain.
  */
-export function LandingPage({ stream = "art" }: { stream?: Stream }) {
+export function LandingPage({ stream = "art", place }: { stream?: Stream; place: Place }) {
   return (
     <main>
-      <Hero />
+      <Hero place={place} />
       <Gallery stream={stream} />
       <ToranDivider />
       <Spotlight />
@@ -34,7 +36,7 @@ export function LandingPage({ stream = "art" }: { stream?: Stream }) {
 
 /* ---------------------------------------------------------------- hero --- */
 
-function Hero() {
+function Hero({ place }: { place: Place }) {
   return (
     <section className="cg-hero">
       <HeroMedallion />
@@ -52,12 +54,12 @@ function Hero() {
         <RangoliDivider />
 
         <form className="cg-hero__search" role="search" action="/discover">
-          <button type="button" className="cg-hero__place">
-            <PinIcon size={15} />
-            <span>
-              {VIEWER.location} · {VIEWER.radiusKm} km
-            </span>
-          </button>
+          <CityPicker
+            variant="hero"
+            city={place.city}
+            radiusKm={place.radiusKm}
+            precise={place.precise}
+          />
           <label className="cg-hero__keyword">
             <SearchIcon size={15} />
             <span className="cg-sr">Search</span>

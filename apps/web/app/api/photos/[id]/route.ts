@@ -1,31 +1,13 @@
-import { NextResponse } from "next/server";
-import { queryOne } from "@/lib/db";
+import { proxyPicture } from "@/lib/proxy";
 
 /**
- * Serves a listing photo out of the database.
+ * A listing photo, fetched from the API and passed through.
  *
- * Photos are immutable once uploaded — a change means a new row with a new id —
- * so these can be cached hard and for a long time. The id is a uuid, which is
- * why an unguessable url is not a security boundary here: every photo belongs
- * to a listing that is public anyway.
+ * Only reached when NEXT_PUBLIC_API_URL is unset — when it is set, pages
+ * point <img> straight at the API and this server never sees image bytes.
  */
-export async function GET(_request: Request, { params }: { params: { id: string } }) {
-  if (!/^[0-9a-f-]{36}$/i.test(params.id)) {
-    return new NextResponse("Not found", { status: 404 });
-  }
+export const dynamic = "force-dynamic";
 
-  const photo = await queryOne<{ bytes: Buffer; content_type: string }>(
-    "select bytes, content_type from listing_photos where id = $1",
-    [params.id],
-  );
-
-  if (!photo) return new NextResponse("Not found", { status: 404 });
-
-  return new NextResponse(new Uint8Array(photo.bytes), {
-    headers: {
-      "content-type": photo.content_type,
-      "content-length": String(photo.bytes.length),
-      "cache-control": "public, max-age=31536000, immutable",
-    },
-  });
+export function GET(_request: Request, { params }: { params: { id: string } }) {
+  return proxyPicture("photos", params.id);
 }

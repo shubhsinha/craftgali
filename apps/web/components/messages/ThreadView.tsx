@@ -2,24 +2,34 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { sendMessageAction } from "@/lib/actions/messages";
-import type { Message, ThreadView as Thread } from "@/lib/messages";
+import type { Message, ThreadView as Thread } from "@craftgali/shared/contracts";
+import { looksLikeAdvancePayment } from "@craftgali/shared/messages";
 
 /**
  * The conversation.
  *
  * Messages arrive over a Server-Sent Events stream and nothing here asks the
  * server "anything new?" — the tab sits idle until Postgres says a row landed
- * in this thread. Sending is a server action; the sender's own message comes
- * back over the same stream as everyone else's, and is reconciled by id
- * against the optimistic copy so it never shows twice.
+ * in this thread. The stream comes straight from the API when the browser can
+ * reach it (with the shared session cookie), or through the web server's
+ * proxy route when it cannot; the page decides and passes the URL. Sending is
+ * a server action; the sender's own message comes back over the same stream
+ * as everyone else's, and is reconciled by id against the optimistic copy so
+ * it never shows twice.
  */
 export function ThreadView({
   thread,
   initial,
+  streamUrl,
+  withCredentials = false,
   offer = false,
 }: {
   thread: Thread;
   initial: Message[];
+  /** Where the live stream is: the API itself, or this server's proxy. */
+  streamUrl: string;
+  /** True when the stream is cross-origin and needs the session cookie sent. */
+  withCredentials?: boolean;
   offer?: boolean;
 }) {
   const [messages, setMessages] = useState<Message[]>(initial);
@@ -47,12 +57,12 @@ export function ThreadView({
   }
 
   useEffect(() => {
-    const source = new EventSource(`/api/messages/${thread.id}/stream`);
+    const source = new EventSource(streamUrl, { withCredentials });
     source.onopen = () => setLive("live");
     source.onerror = () => setLive("reconnecting"); /* EventSource retries itself */
     source.addEventListener("message", (e) => absorb(JSON.parse((e as MessageEvent).data)));
     return () => source.close();
-  }, [thread.id]);
+  }, [streamUrl, withCredentials]);
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "end" });
@@ -140,7 +150,3 @@ export function ThreadView({
   );
 }
 
-/* Mirrors lib/messages.ts; kept inline so the client bundle has no server import. */
-function looksLikeAdvancePayment(body: string) {
-  return /\b(upi|paytm|gpay|phonepe|advance|deposit|token amount|transfer (?:the )?money|send (?:the )?money|pay (?:me )?(?:first|now|online))\b/i.test(body);
-}

@@ -1,0 +1,26 @@
+name: API CI
+
+on:
+  push:
+    paths: ['apps/api/**', 'packages/shared/**', 'package.json', 'package-lock.json', 'Dockerfile.api']
+  pull_request:
+    paths: ['apps/api/**', 'packages/shared/**', 'package.json', 'package-lock.json', 'Dockerfile.api']
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck --workspace=apps/api
+      - run: npm run build --workspace=apps/api
+      # The bundle must at least boot and answer /health without a database.
+      - run: |
+          cd apps/api/dist
+          DATABASE_URL=postgres://x AUTH_SECRET=ci node server.cjs &
+          sleep 2
+          curl -fsS localhost:3001/health
