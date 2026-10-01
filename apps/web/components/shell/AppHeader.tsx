@@ -16,7 +16,7 @@ export async function AppHeader() {
   const me = await session();
   const user = me?.user ?? null;
   const unread = me?.unread ?? 0;
-  const place = readPlace();
+  const place = await readPlace();
 
   return (
     <header className="cg-appbar">

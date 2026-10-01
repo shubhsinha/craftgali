@@ -9,7 +9,7 @@ import { readPlace } from "@/lib/place";
    the handover distance from the buyer's place and says whether the viewer
    may save or review it. */
 async function load(id: string): Promise<ListingPageResponse | null> {
-  const place = readPlace();
+  const place = await readPlace();
   try {
     return await api<ListingPageResponse>(`/listings/${encodeURIComponent(id)}/page`, {
       publicWhenAnonymous: true,
@@ -21,7 +21,8 @@ async function load(id: string): Promise<ListingPageResponse | null> {
   }
 }
 
-export async function generateMetadata({ params }: { params: { id: string } }): Promise<Metadata> {
+export async function generateMetadata(props: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const params = await props.params;
   const data = await load(params.id);
   if (!data) return { title: "Listing" };
   const { piece } = data;
@@ -31,14 +32,15 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
   };
 }
 
-export default async function Page({ params }: { params: { id: string } }) {
+export default async function Page(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const data = await load(params.id);
   if (!data) notFound();
 
   return (
     <ListingPage
       piece={data.piece}
-      place={readPlace()}
+      place={await readPlace()}
       rating={data.rating}
       reviews={data.reviews}
       standing={data.standing}

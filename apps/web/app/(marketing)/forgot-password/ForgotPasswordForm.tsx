@@ -1,13 +1,13 @@
 "use client";
 
-import { useFormState } from "react-dom";
+import { useActionState } from "react";
 import { SubmitButton } from "@/components/auth/SubmitButton";
 import { requestResetAction, type FormState } from "@/lib/actions/auth";
 
 const EMPTY: FormState = null;
 
 export function ForgotPasswordForm({ mailConfigured }: { mailConfigured: boolean }) {
-  const [state, action] = useFormState(requestResetAction, EMPTY);
+  const [state, action] = useActionState(requestResetAction, EMPTY);
 
   /* The confirmation replaces the form. Leaving the field there invites a
      second submit, which the throttle would then start counting against them. */

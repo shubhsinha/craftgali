@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useFormState } from "react-dom";
+import { useActionState } from "react";
 import { GoogleMark } from "@/components/auth/GoogleMark";
 import { SubmitButton } from "@/components/auth/SubmitButton";
 import { registerAction, type FormState } from "@/lib/actions/auth";
@@ -9,7 +9,7 @@ import { registerAction, type FormState } from "@/lib/actions/auth";
 const EMPTY: FormState = null;
 
 export function RegisterForm({ next }: { next?: string }) {
-  const [state, action] = useFormState(registerAction, EMPTY);
+  const [state, action] = useActionState(registerAction, EMPTY);
 
   return (
     <>

@@ -8,6 +8,7 @@ import { proxyPicture } from "@/lib/proxy";
  */
 export const dynamic = "force-dynamic";
 
-export function GET(_request: Request, { params }: { params: { id: string } }) {
-  return proxyPicture("photos", params.id);
+export async function GET(_request: Request, props: { params: Promise<{ id: string }> }) {
+ const params = await props.params;
+ return proxyPicture("photos", params.id);
 }

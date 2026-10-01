@@ -9,13 +9,14 @@ import { requireUser } from "@/lib/guard";
 export const metadata: Metadata = { title: "Conversation" };
 export const dynamic = "force-dynamic";
 
-export default async function ThreadPage({
-  params,
-  searchParams,
-}: {
-  params: { id: string };
-  searchParams: { offer?: string };
-}) {
+export default async function ThreadPage(
+  props: {
+    params: Promise<{ id: string }>;
+    searchParams: Promise<{ offer?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   await requireUser(`/messages/${params.id}`);
 
   /* Opening the thread is reading it; the API marks it read on this call. */

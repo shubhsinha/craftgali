@@ -1,6 +1,6 @@
 "use client";
 
-import { useFormState } from "react-dom";
+import { useActionState } from "react";
 import Link from "next/link";
 import { SubmitButton } from "@/components/auth/SubmitButton";
 import { resetPasswordAction, type FormState } from "@/lib/actions/auth";
@@ -8,7 +8,7 @@ import { resetPasswordAction, type FormState } from "@/lib/actions/auth";
 const EMPTY: FormState = null;
 
 export function ResetPasswordForm({ token }: { token: string }) {
-  const [state, action] = useFormState(resetPasswordAction, EMPTY);
+  const [state, action] = useActionState(resetPasswordAction, EMPTY);
 
   return (
     <form action={action} className="cg-form" style={{ marginTop: 24 }}>

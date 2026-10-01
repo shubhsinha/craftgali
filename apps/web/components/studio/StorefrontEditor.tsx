@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import Link from "next/link";
 import { Wordmark } from "@/components/brand/Wordmark";
 import {
@@ -15,7 +15,6 @@ import {
   type SkinDraft,
 } from "@craftgali/shared/skins";
 import type { Piece, SkinId, SkinMode, Studio } from "@craftgali/shared/types";
-import { useFormState } from "react-dom";
 import { publishSkinAction } from "@/lib/actions/storefront";
 import type { ListingState } from "@craftgali/shared/plans";
 import { AtelierPreview } from "./AtelierPreview";
@@ -63,7 +62,7 @@ export function StorefrontEditor({
 }) {
   /* What the storefront is actually serving right now. */
   const published = publishedSkin;
-  const [publish, publishState] = useFormState(publishSkinAction, null as ListingState);
+  const [publish, publishState] = useActionState(publishSkinAction, null as ListingState);
 
   const [draft, setDraft] = useState<SkinDraft>(published);
   const [restored, setRestored] = useState(false);

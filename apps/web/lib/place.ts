@@ -32,8 +32,8 @@ interface StoredPlace {
   lng?: number;
 }
 
-export function readPlace(): Place {
-  const raw = cookies().get(PLACE_COOKIE)?.value;
+export async function readPlace(): Promise<Place> {
+  const raw = (await cookies()).get(PLACE_COOKIE)?.value;
 
   let stored: StoredPlace = {};
   if (raw) {

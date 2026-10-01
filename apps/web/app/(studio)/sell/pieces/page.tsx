@@ -18,11 +18,12 @@ const LABEL: Record<string, string> = {
   archived: "Archived",
 };
 
-export default async function Page({
-  searchParams,
-}: {
-  searchParams: { added?: string };
-}) {
+export default async function Page(
+  props: {
+    searchParams: Promise<{ added?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   await requireSeller("/sell/pieces");
   /* Save counts only. The API has no call that would hand a seller the
      names, and that is deliberate. §5.1 */

@@ -13,8 +13,9 @@ export const dynamic = "force-dynamic";
  * and the bytes flow through untouched. When the tab goes, the upstream
  * request is aborted with it, so no stream is left open on the API.
  */
-export async function GET(request: Request, { params }: { params: { id: string } }) {
-  const token = sessionToken();
+export async function GET(request: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
+  const token = await sessionToken();
   if (!token) return new Response("Sign in", { status: 401 });
 
   const upstream = await fetch(`${internalApiOrigin()}/v1/threads/${encodeURIComponent(params.id)}/stream`, {

@@ -16,11 +16,12 @@ export const dynamic = "force-dynamic";
  * and this page redirects into it. Over the limit, or a target that does not
  * exist, simply shows the inbox — as before.
  */
-export default async function MessagesPage({
-  searchParams,
-}: {
-  searchParams: { to?: string; about?: string; offer?: string };
-}) {
+export default async function MessagesPage(
+  props: {
+    searchParams: Promise<{ to?: string; about?: string; offer?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   await requireUser("/messages");
 
   const about = searchParams.about ?? searchParams.offer;

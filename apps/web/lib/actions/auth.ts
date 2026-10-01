@@ -35,7 +35,7 @@ export async function registerAction(_prev: FormState, form: FormData): Promise<
     return formProblem(error);
   }
 
-  startSession(session.token);
+  await startSession(session.token);
   redirect(safeNext(form, "/discover"));
 }
 
@@ -53,7 +53,7 @@ export async function signInAction(_prev: FormState, form: FormData): Promise<Fo
     return formProblem(error);
   }
 
-  startSession(session.token);
+  await startSession(session.token);
   redirect(safeNext(form, "/discover"));
 }
 
@@ -61,7 +61,7 @@ export async function signInAction(_prev: FormState, form: FormData): Promise<Fo
 
 /** Stateless tokens: signing out one device is forgetting the cookie. */
 export async function signOutAction() {
-  endSession();
+  await endSession();
   revalidatePath("/", "layout");
   redirect("/");
 }
@@ -94,7 +94,7 @@ export async function resetPasswordAction(_prev: FormState, form: FormData): Pro
     return formProblem(error);
   }
 
-  startSession(session.token);
+  await startSession(session.token);
   revalidatePath("/", "layout");
   redirect("/discover");
 }
@@ -119,7 +119,7 @@ export async function changePasswordAction(_prev: FormState, form: FormData): Pr
   }
 
   /* Every other session was revoked; this tab keeps the fresh token. */
-  startSession(session.token);
+  await startSession(session.token);
   revalidatePath("/", "layout");
   return { done: "Password changed. Every other device has been signed out." };
 }
@@ -130,7 +130,7 @@ export async function signOutEverywhereAction() {
   if (!(await currentUser())) redirect("/sign-in");
 
   await api("/auth/sign-out-everywhere", { method: "POST" });
-  endSession();
+  await endSession();
   revalidatePath("/", "layout");
   redirect("/");
 }

@@ -8,8 +8,9 @@ const nextConfig = {
      is the repository, not this package: the shared package sits beside it
      and has to be traced into the bundle. */
   output: "standalone",
+  outputFileTracingRoot: path.join(__dirname, "../../"),
+
   experimental: {
-    outputFileTracingRoot: path.join(__dirname, "../../"),
 
     serverActions: {
       /*

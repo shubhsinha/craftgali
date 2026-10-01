@@ -1,7 +1,6 @@
 "use client";
 
-import { useState } from "react";
-import { useFormState } from "react-dom";
+import { useActionState, useState } from "react";
 import { SubmitButton } from "@/components/auth/SubmitButton";
 import { PhotoPicker } from "@/components/studio/PhotoPicker";
 import { createListingAction } from "@/lib/actions/listings";
@@ -16,7 +15,7 @@ const HANDOVER = [
 ];
 
 export function NewPieceForm({ slotsLeft }: { slotsLeft: number }) {
-  const [state, action] = useFormState(createListingAction, EMPTY);
+  const [state, action] = useActionState(createListingAction, EMPTY);
   const [stream, setStream] = useState<"art" | "decor">("art");
   const [handover, setHandover] = useState<string[]>(["in-person"]);
 

@@ -1,7 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { useFormState } from "react-dom";
+import { useActionState, useRef, useState } from "react";
 import { SubmitButton } from "@/components/auth/SubmitButton";
 import { updateShopDetailsAction, uploadShopMediaAction } from "@/lib/actions/storefront";
 import { mediaUrl } from "@/lib/media";
@@ -27,7 +26,7 @@ export function ShopDetailsPanel({
   coverId: string | null;
   avatarId: string | null;
 }) {
-  const [words, saveWords] = useFormState(updateShopDetailsAction, EMPTY);
+  const [words, saveWords] = useActionState(updateShopDetailsAction, EMPTY);
 
   return (
     <section className="cg-card cg-details">
@@ -81,7 +80,7 @@ function MediaSlot({
   note: string;
   currentId: string | null;
 }) {
-  const [state, action] = useFormState(uploadShopMediaAction, EMPTY);
+  const [state, action] = useActionState(uploadShopMediaAction, EMPTY);
   const [preview, setPreview] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
 

@@ -1,7 +1,6 @@
 "use client";
 
-import { useState } from "react";
-import { useFormState } from "react-dom";
+import { useActionState, useState } from "react";
 import { setListingStatusAction } from "@/lib/actions/listings";
 import type { ListingState } from "@craftgali/shared/plans";
 
@@ -24,7 +23,7 @@ export function PieceRowActions({
   status: string;
   askingInr: number;
 }) {
-  const [state, action] = useFormState(setListingStatusAction, EMPTY);
+  const [state, action] = useActionState(setListingStatusAction, EMPTY);
   const [selling, setSelling] = useState(false);
 
   if (status !== "live") {

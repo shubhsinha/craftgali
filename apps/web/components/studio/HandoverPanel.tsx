@@ -1,6 +1,6 @@
 "use client";
 
-import { useFormState } from "react-dom";
+import { useActionState } from "react";
 import { SubmitButton } from "@/components/auth/SubmitButton";
 import { updateHandoverAction } from "@/lib/actions/listings";
 import { CITIES } from "@craftgali/shared/cities";
@@ -26,7 +26,7 @@ export function HandoverPanel({
   neighbourhood: string;
   tone?: "panel" | "alert";
 }) {
-  const [state, action] = useFormState(updateHandoverAction, EMPTY);
+  const [state, action] = useActionState(updateHandoverAction, EMPTY);
   const alert = tone === "alert";
 
   return (

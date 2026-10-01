@@ -22,7 +22,7 @@ export async function DiscoverFeed({
   const stream = DISCOVER_STREAMS.find((s) => s.id === streamId);
   if (!stream) notFound();
 
-  const place = readPlace();
+  const place = await readPlace();
   const page = Math.max(0, Number(searchParams.page ?? 0) || 0);
 
   const feed = await api<FeedResponse>("/feed", {

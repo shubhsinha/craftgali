@@ -19,7 +19,8 @@ async function load(handle: string): Promise<StorefrontPageResponse | null> {
   }
 }
 
-export async function generateMetadata({ params }: { params: { handle: string } }): Promise<Metadata> {
+export async function generateMetadata(props: { params: Promise<{ handle: string }> }): Promise<Metadata> {
+  const params = await props.params;
   const data = await load(params.handle);
   if (!data) return { title: "Storefront" };
   const { studio } = data;
@@ -29,7 +30,8 @@ export async function generateMetadata({ params }: { params: { handle: string } 
   };
 }
 
-export default async function Page({ params }: { params: { handle: string } }) {
+export default async function Page(props: { params: Promise<{ handle: string }> }) {
+  const params = await props.params;
   const data = await load(params.handle);
   if (!data) notFound();
 

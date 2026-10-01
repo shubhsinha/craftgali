@@ -1,6 +1,6 @@
 "use client";
 
-import { useFormState } from "react-dom";
+import { useActionState } from "react";
 import { SubmitButton } from "@/components/auth/SubmitButton";
 import { changePasswordAction, type FormState } from "@/lib/actions/auth";
 
@@ -13,7 +13,7 @@ const EMPTY: FormState = null;
  * an unlocked laptop could take the account away from its owner.
  */
 export function PasswordPanel() {
-  const [state, action] = useFormState(changePasswordAction, EMPTY);
+  const [state, action] = useActionState(changePasswordAction, EMPTY);
 
   return (
     <section className="cg-settings__block">

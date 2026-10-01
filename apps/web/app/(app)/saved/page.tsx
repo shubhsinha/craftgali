@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Saved" };
  */
 export default async function SavedPage() {
   await requireUser("/saved");
-  const place = readPlace();
+  const place = await readPlace();
 
   const { pieces, pending } = await api<SavedPageResponse>("/me/saved", {
     query: { lat: place.point.lat, lng: place.point.lng },

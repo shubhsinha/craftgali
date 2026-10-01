@@ -7,11 +7,12 @@ import { RegisterForm } from "./RegisterForm";
 
 export const metadata: Metadata = { title: "Create an account" };
 
-export default async function RegisterPage({
-  searchParams,
-}: {
-  searchParams: { next?: string };
-}) {
+export default async function RegisterPage(
+  props: {
+    searchParams: Promise<{ next?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   if (await currentUser()) redirect("/discover");
 
   return (

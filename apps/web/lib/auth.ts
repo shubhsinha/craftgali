@@ -31,8 +31,8 @@ function cookieIsSecure() {
  * straight against the API. Unset, the cookie stays on this host and the
  * stream goes through this server's proxy route instead.
  */
-export function startSession(token: string) {
-  cookies().set(SESSION_COOKIE, token, {
+export async function startSession(token: string) {
+  (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
     secure: cookieIsSecure(),
@@ -42,8 +42,8 @@ export function startSession(token: string) {
   });
 }
 
-export function endSession() {
-  const jar = cookies();
+export async function endSession() {
+  const jar = await cookies();
   jar.delete(SESSION_COOKIE);
   /* A cookie set on the parent domain is only cleared on the parent domain. */
   if (process.env.COOKIE_DOMAIN) {
@@ -59,7 +59,7 @@ export function endSession() {
  * for every call, so a revoked session or a role change takes effect at once.
  */
 export const session = cache(async (): Promise<MeResponse | null> => {
-  if (!cookies().get(SESSION_COOKIE)?.value) return null;
+  if (!(await cookies()).get(SESSION_COOKIE)?.value) return null;
   try {
     return await api<MeResponse>("/me");
   } catch (error) {

@@ -37,13 +37,13 @@ export class ApiError extends Error {
   }
 }
 
-export function sessionToken() {
-  return cookies().get(SESSION_COOKIE)?.value ?? null;
+export async function sessionToken() {
+  return (await cookies()).get(SESSION_COOKIE)?.value ?? null;
 }
 
 /** The address the browser came from, as the proxy in front of us reported it. */
-function clientIp() {
-  const head = headers();
+async function clientIp() {
+  const head = await headers();
   const forwarded = head.get("x-forwarded-for");
   if (forwarded) return forwarded.split(",")[0]!.trim();
   return head.get("x-real-ip")?.trim() || "";
@@ -64,7 +64,7 @@ interface Options {
 }
 
 export async function api<T = unknown>(path: string, options: Options = {}): Promise<T> {
-  const token = options.auth !== false ? sessionToken() : null;
+  const token = options.auth !== false ? await sessionToken() : null;
   const anonymous = options.publicWhenAnonymous && !token && (options.method ?? "GET") === "GET";
 
   const url = new URL(`${BASE}/v1${anonymous ? "/public" : ""}${path}`);
@@ -76,7 +76,7 @@ export async function api<T = unknown>(path: string, options: Options = {}): Pro
 
   if (token) requestHeaders.set("authorization", `Bearer ${token}`);
 
-  const ip = clientIp();
+  const ip = await clientIp();
   if (ip) requestHeaders.set("x-client-ip", ip);
   if (process.env.INTERNAL_API_KEY) requestHeaders.set("x-internal-key", process.env.INTERNAL_API_KEY);
 

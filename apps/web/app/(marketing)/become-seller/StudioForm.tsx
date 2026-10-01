@@ -1,7 +1,6 @@
 "use client";
 
-import { useState } from "react";
-import { useFormState } from "react-dom";
+import { useActionState, useState } from "react";
 import { SubmitButton } from "@/components/auth/SubmitButton";
 import { openStudioAction, type FormState } from "@/lib/actions/auth";
 import { CITIES } from "@craftgali/shared/cities";
@@ -22,7 +21,7 @@ export function StudioForm({
   suggestedName: string;
   suggestedCity: string;
 }) {
-  const [state, action] = useFormState(openStudioAction, EMPTY);
+  const [state, action] = useActionState(openStudioAction, EMPTY);
   const [name, setName] = useState(suggestedName);
   const [handle, setHandle] = useState(suggestHandle(suggestedName));
   const [touchedHandle, setTouchedHandle] = useState(false);

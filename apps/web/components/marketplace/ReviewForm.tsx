@@ -1,7 +1,6 @@
 "use client";
 
-import { useState } from "react";
-import { useFormState } from "react-dom";
+import { useActionState, useState } from "react";
 import { SubmitButton } from "@/components/auth/SubmitButton";
 import { writeReviewAction } from "@/lib/actions/reviews";
 import type { ListingState } from "@craftgali/shared/plans";
@@ -25,7 +24,7 @@ export function ReviewForm({
   shop: string;
   existing: { stars: number; body: string | null } | null;
 }) {
-  const [state, action] = useFormState(writeReviewAction, EMPTY);
+  const [state, action] = useActionState(writeReviewAction, EMPTY);
   const [stars, setStars] = useState(existing?.stars ?? 0);
 
   return (
