@@ -41,9 +41,15 @@ export async function sessionToken() {
   return (await cookies()).get(SESSION_COOKIE)?.value ?? null;
 }
 
-/** The address the browser came from, as the proxy in front of us reported it. */
+/**
+ * The address the browser came from. On Cloudflare (Workers, or a proxied
+ * origin) `cf-connecting-ip` is set by Cloudflare itself and cannot be
+ * forged by the client; otherwise trust the reverse proxy in front of us.
+ */
 async function clientIp() {
   const head = await headers();
+  const cf = head.get("cf-connecting-ip");
+  if (cf) return cf.trim();
   const forwarded = head.get("x-forwarded-for");
   if (forwarded) return forwarded.split(",")[0]!.trim();
   return head.get("x-real-ip")?.trim() || "";

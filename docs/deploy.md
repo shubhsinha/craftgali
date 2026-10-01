@@ -1,17 +1,19 @@
 # Deploying CraftGali
 
-Two Coolify applications, both built from the repository root, on two
-hostnames under one domain.
+The web app is a Cloudflare Worker; the API is a Coolify application. Two
+hostnames under one domain, both proxied by Cloudflare.
 
 | | web | api |
 |---|---|---|
-| Dockerfile | `/Dockerfile` | `/Dockerfile.api` |
-| Base directory | `/` (repo root) | `/` (repo root) |
-| Port | `3000` | `3001` |
+| Runs on | Cloudflare Workers (OpenNext adapter) | Coolify, `/Dockerfile.api` |
+| Deployed by | `.github/workflows/web-deploy.yml` on push to `main` | Coolify, from the repo root |
 | Hostname (example) | `craftgali.com` | `api.craftgali.com` |
+| Pictures | — | R2 bucket on `media.craftgali.com` |
 
-The build context has to be the repo root because both apps depend on
-`packages/shared`, which sits beside them in the npm workspace.
+The API's build context has to be the repo root because it depends on
+`packages/shared`, which sits beside it in the npm workspace.
+`/Dockerfile` still builds the web app as a Node container, for running it
+anywhere other than Cloudflare.
 
 Deploy the **API first** on any change that touches the contract: the web
 app calls it, not the other way round.
@@ -32,9 +34,19 @@ app calls it, not the other way round.
 
 ## Environment — web
 
+On Workers, the plain values are `vars` in `apps/web/wrangler.jsonc`; the
+two secrets are set once on the Worker:
+
+    cd apps/web
+    npx wrangler secret put AUTH_SECRET
+    npx wrangler secret put INTERNAL_API_KEY
+
+`NEXT_PUBLIC_API_URL` is inlined at build time, so it is a GitHub Actions
+variable read by the deploy workflow, not a Worker setting.
+
 | Variable | Required | Notes |
 |---|---|---|
-| `API_URL` | yes | Where **this server** reaches the API. Coolify's internal hostname is fine and faster than going round through Cloudflare. |
+| `API_URL` | yes | Where **this server** reaches the API. On Workers this must be the public `https://api.craftgali.com` — a Worker cannot reach a Coolify-internal hostname. In a container, the internal hostname is fine. |
 | `NEXT_PUBLIC_API_URL` | recommended | Where the **browser** reaches the API: `https://api.craftgali.com`. **Build argument**, not a secret. Unset, pictures and the chat stream go through the web server's proxy routes. |
 | `COOKIE_DOMAIN` | recommended | `.craftgali.com`. Lets the session cookie reach the API so the chat stream opens directly. Unset, the stream is proxied. |
 | `AUTH_SECRET` | yes | Same as the API's. |
@@ -60,6 +72,37 @@ for everyone. Pictures (`/v1/photos/*`, `/v1/media/*`) carry a year-long
 `immutable` header and are cached by Cloudflare's defaults when they are
 served as images; when they are redirects to `MEDIA_PUBLIC_URL`, the bucket
 domain is what gets cached.
+
+## Cloudflare Workers — first deploy of the web app
+
+Once, by hand:
+
+1. Put the domain on Cloudflare (if it is not already) and proxy
+   `api.craftgali.com` through it (orange cloud).
+2. Create an API token with **Workers Scripts: Edit** (and **Workers
+   Routes: Edit** if you add a route). Save it, with the account id, as the
+   repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, and
+   add the repository variable `NEXT_PUBLIC_API_URL`.
+3. Check `vars` in `apps/web/wrangler.jsonc` match your hostnames, and
+   uncomment the `routes` entry to serve the apex.
+4. Run the workflow (Actions → Web deploy → Run workflow), then set the two
+   secrets above with `wrangler secret put`. The Worker answers 500 on
+   private pages until `AUTH_SECRET` is there.
+5. Point the apex at the Worker (the custom-domain route does this) and
+   retire the Coolify web application.
+
+`npm run cf:preview` in `apps/web` runs the real Worker bundle locally in
+`workerd`, reading `apps/web/.dev.vars` (gitignored) for its variables.
+
+`npm run cf:deploy` refuses to run while `.env`/`.env.local` files exist in
+the app or the repo root: the adapter bakes their values into the bundle.
+Deploy from CI.
+
+**Limits worth knowing.** A request body on Workers is capped at 100 MB on
+Free and Pro plans; the largest the app sends is a listing with six 4 MB
+photographs. The chat stream proxy route holds a Worker request open for
+the life of the tab; with `COOKIE_DOMAIN` and `NEXT_PUBLIC_API_URL` set, the
+browser opens the stream against the API directly and this route is unused.
 
 ## Migrations
 

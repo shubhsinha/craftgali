@@ -13,9 +13,9 @@ craftgali/
 │   └── mobile/        # Flutter scaffold (not started)
 ├── packages/
 │   └── shared/        # Types, the wire contract, and pure domain rules both apps import
-├── docs/              # architecture.md (what breaks first), deploy.md (Coolify), api-spec.yaml
+├── docs/              # architecture.md (what breaks first), deploy.md (Cloudflare Workers + Coolify), api-spec.yaml
 ├── infra/             # docker-compose for the full local stack
-├── Dockerfile         # web image   — build from the repo root
+├── Dockerfile         # web image   — Node container fallback; production web runs on Cloudflare Workers
 └── Dockerfile.api     # api image   — build from the repo root
 ```
 

@@ -39,3 +39,8 @@ build/
 
 # TypeScript incremental build cache
 *.tsbuildinfo
+
+# Cloudflare (OpenNext build output, wrangler local state)
+.open-next/
+.wrangler/
+.dev.vars

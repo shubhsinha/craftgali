@@ -1,0 +1,44 @@
+name: Web deploy (Cloudflare Workers)
+
+# Builds apps/web with the OpenNext adapter and deploys it as a Worker.
+#
+# Needs, in the repository's settings:
+#   secrets.CLOUDFLARE_API_TOKEN   — a token with "Workers Scripts: Edit" on the account
+#   secrets.CLOUDFLARE_ACCOUNT_ID
+#   vars.NEXT_PUBLIC_API_URL       — https://api.craftgali.com (inlined at build time; not secret)
+#
+# Runtime secrets (AUTH_SECRET, INTERNAL_API_KEY) live on the Worker itself,
+# set once with `wrangler secret put`; this workflow never sees them.
+#
+# Deploy the API first when a change touches the contract.
+
+on:
+  push:
+    branches: [main]
+    paths: ['apps/web/**', 'packages/shared/**', 'package.json', 'package-lock.json']
+  workflow_dispatch:
+
+concurrency:
+  group: web-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck --workspace=apps/web
+      - name: Build and deploy
+        working-directory: apps/web
+        run: npm run cf:deploy
+        env:
+          NEXT_TELEMETRY_DISABLED: 1
+          NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

@@ -1,0 +1,35 @@
+// The web app as a Cloudflare Worker. Built by `npm run cf:build`, which runs
+// `next build` and then packages .next into .open-next/ with the OpenNext
+// adapter. See docs/deploy.md for the full sequence.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "craftgali-web",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-09-01",
+  "compatibility_flags": [
+    "nodejs_compat",
+    // fetch() to api.craftgali.com goes out through Cloudflare's front door
+    // like any visitor's request would, rather than straight to the origin —
+    // which is what lets the API zone's cache rule serve /v1/public/* reads
+    // to this Worker from the edge.
+    "global_fetch_strictly_public"
+  ],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "observability": { "enabled": true },
+
+  // Not secrets. AUTH_SECRET and INTERNAL_API_KEY are set with
+  // `wrangler secret put` and never live in this file.
+  // NEXT_PUBLIC_API_URL is not here either: Next inlines it at BUILD time, so
+  // it has to be in the environment of `npm run cf:build`.
+  "vars": {
+    "API_URL": "https://api.craftgali.com",
+    "SITE_ORIGIN": "https://craftgali.com",
+    "COOKIE_DOMAIN": ".craftgali.com"
+  }
+
+  // Serve on the apex once DNS is on Cloudflare:
+  // "routes": [{ "pattern": "craftgali.com", "custom_domain": true }]
+}
