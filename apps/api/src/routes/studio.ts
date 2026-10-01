@@ -20,6 +20,8 @@ import { liveCount, ownPieces, shelfFromDb } from "../domain/listings";
 import { resolveStudio } from "../domain/storefronts";
 import { awaitingReview } from "../domain/reviews";
 import { saveCounts, savedPieces } from "../domain/saves";
+import { discardPictures, preparePicture, type PreparedPicture } from "../domain/pictures";
+import { deleteObject } from "../storage";
 import { field, fields, files, jsonBody, placeFrom, str, type Multipart } from "./_input";
 
 /** The signed-in person's own things: their saved list, and their shop. */
@@ -174,9 +176,13 @@ studio.post("/me/pieces", bodyLimit({ maxSize: (MAX_PHOTOS * MAX_PHOTO_MB + 2) *
   }
 
   const slug = await freeSlug(shop.id, slugify(title));
-  const blobs = await Promise.all(
-    photos.map(async (file) => ({ type: file.type, bytes: Buffer.from(await file.arrayBuffer()) })),
-  );
+  let pictures: PreparedPicture[];
+  try {
+    pictures = await Promise.all(photos.map((file) => preparePicture("photos", file)));
+  } catch (error) {
+    console.error("createListing upload failed:", (error as Error).message);
+    throw bad("Could not upload the photographs. Try again.", "photos");
+  }
 
   let id: string;
   try {
@@ -193,16 +199,18 @@ studio.post("/me/pieces", bodyLimit({ maxSize: (MAX_PHOTOS * MAX_PHOTO_MB + 2) *
           field(form, "negotiable") === "on", field(form, "aiAssisted") === "on",
         ],
       );
-      for (const [position, photo] of blobs.entries()) {
+      for (const [position, photo] of pictures.entries()) {
         await run(
-          "insert into listing_photos (listing_id, bytes, content_type, position) values ($1, $2, $3, $4)",
-          [row.id, photo.bytes, photo.type, position],
+          `insert into listing_photos (id, listing_id, bytes, storage_key, content_type, position)
+           values ($1, $2, $3, $4, $5, $6)`,
+          [photo.id, row.id, photo.bytes, photo.storageKey, photo.contentType, position],
         );
       }
       return row.id;
     });
   } catch (error) {
     console.error("createListing failed:", (error as Error).message);
+    await discardPictures(pictures);
     throw bad("Could not save the piece. Try again.");
   }
 
@@ -322,18 +330,39 @@ studio.put("/me/storefront/media", bodyLimit({ maxSize: MAX_COVER + 1024 * 1024 
   const shop = await queryOne<{ id: string }>("select id from storefronts where handle = $1", [user.handle]);
   if (!shop) throw notFound("Your storefront has gone missing.");
 
-  /* One of each per shop; a new upload replaces the old row and mints a new
-     id, so any cached copy is a miss. */
-  await query(
-    `insert into storefront_media (storefront_id, kind, bytes, content_type)
-     values ($1, $2, $3, $4)
-     on conflict (storefront_id, kind) do update
-        set bytes = excluded.bytes,
-            content_type = excluded.content_type,
-            id = gen_random_uuid(),
-            created_at = now()`,
-    [shop.id, kind, Buffer.from(await file.arrayBuffer()), file.type],
+  let picture: PreparedPicture;
+  try {
+    picture = await preparePicture("media", file);
+  } catch (error) {
+    console.error("shopMedia upload failed:", (error as Error).message);
+    throw bad("Could not upload that picture. Try again.", kind);
+  }
+
+  const previous = await queryOne<{ storageKey: string | null }>(
+    `select storage_key as "storageKey" from storefront_media where storefront_id = $1 and kind = $2`,
+    [shop.id, kind],
   );
+
+  /* One of each per shop; a new upload replaces the old row with a new id, so
+     any cached copy of the old picture is simply never asked for again. */
+  try {
+    await query(
+      `insert into storefront_media (id, storefront_id, kind, bytes, storage_key, content_type)
+       values ($1, $2, $3, $4, $5, $6)
+       on conflict (storefront_id, kind) do update
+          set id = excluded.id,
+              bytes = excluded.bytes,
+              storage_key = excluded.storage_key,
+              content_type = excluded.content_type,
+              created_at = now()`,
+      [picture.id, shop.id, kind, picture.bytes, picture.storageKey, picture.contentType],
+    );
+  } catch (error) {
+    await discardPictures([picture]);
+    throw error;
+  }
+
+  if (previous?.storageKey) await deleteObject(previous.storageKey);
   return c.json<DoneResponse>({ done: kind === "cover" ? "Cover updated." : "Portrait updated." });
 });
 

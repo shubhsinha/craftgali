@@ -26,6 +26,8 @@ app calls it, not the other way round.
 | `WEB_ORIGIN` | yes | `https://craftgali.com`. Comma-separate several. Allowed through CORS with credentials; the first builds reset links. |
 | `INTERNAL_API_KEY` | yes in production | **Same value on both apps.** Lets the web server state the end user's IP for rate limiting. |
 | `RESEND_API_KEY`, `MAIL_FROM` | for reset | Without them, reset links go to the container log. |
+| `R2_BUCKET`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | yes in production | Cloudflare R2 for photographs. All four or none; none stores pictures in Postgres. Token needs Object Read & Write on the one bucket. |
+| `MEDIA_PUBLIC_URL` | recommended | The bucket's custom domain, `https://media.craftgali.com`. Picture URLs then 301 there and the API never carries image bytes. |
 
 ## Environment — web
 
@@ -88,9 +90,16 @@ which needs none of that.
 
 ## Known limits
 
-**Photographs are stored in Postgres** and served by the API. Cloudflare
-caches them at the edge, but Neon's free tier holds roughly twenty listings.
-R2 is next — see docs/architecture.md.
+**Photographs go to R2 when it is configured**, and to Postgres when it is
+not. To move pictures uploaded before R2 was set up, run once, from
+`apps/api`, with the R2 variables and the live `DATABASE_URL` in
+`.env.local`:
+
+    npm run media:move
+
+It is resumable and leaves every picture servable throughout. Run
+`vacuum full listing_photos; vacuum full storefront_media;` afterwards to
+give the space back.
 
 **Mail has no provider until `RESEND_API_KEY` is set.** Password reset
 degrades to a log line rather than an error.

@@ -44,6 +44,40 @@ export const env = {
 
   resendApiKey: process.env.RESEND_API_KEY ?? "",
   mailFrom: process.env.MAIL_FROM ?? "",
+
+  /**
+   * Cloudflare R2, for picture bytes. All four or none: a bucket name with no
+   * credentials is a misconfiguration worth failing on, not a silent fallback
+   * to Postgres that fills the database in production.
+   */
+  r2: process.env.R2_BUCKET
+    ? {
+        accountId: required("R2_ACCOUNT_ID"),
+        accessKeyId: required("R2_ACCESS_KEY_ID"),
+        secretAccessKey: required("R2_SECRET_ACCESS_KEY"),
+        bucket: process.env.R2_BUCKET,
+        /* Any S3-compatible endpoint — MinIO on a laptop, say. Defaults to the account's R2. */
+        endpoint: (process.env.R2_ENDPOINT || `https://${required("R2_ACCOUNT_ID")}.r2.cloudflarestorage.com`).replace(/\/$/, ""),
+      }
+    : null,
+
+  /**
+   * The bucket's public custom domain, e.g. https://media.craftgali.com. Set,
+   * picture URLs redirect there and the API never carries image bytes. Unset,
+   * the API streams them out of the bucket itself.
+   */
+  mediaPublicUrl: (process.env.MEDIA_PUBLIC_URL ?? "").replace(/\/$/, ""),
+
+  /**
+   * Upstash Redis over REST, for the rate limiter. Unset, the limiter counts
+   * in Postgres, which is correct but writes a row per attempt.
+   */
+  redis: process.env.UPSTASH_REDIS_REST_URL
+    ? {
+        url: process.env.UPSTASH_REDIS_REST_URL.replace(/\/$/, ""),
+        token: required("UPSTASH_REDIS_REST_TOKEN"),
+      }
+    : null,
 };
 
 export function siteOrigin() {

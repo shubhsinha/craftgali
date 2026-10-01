@@ -9,11 +9,13 @@
     "build": "esbuild src/server.ts --bundle --platform=node --target=node20 --format=cjs --external:pg-native --external:pg-cloudflare --log-level=warning --outfile=dist/server.cjs && esbuild scripts/migrate.mjs --bundle --platform=node --target=node20 --format=cjs --external:pg-native --external:pg-cloudflare --log-level=warning --outfile=dist/migrate.cjs",
     "typecheck": "tsc --noEmit",
     "migrate": "node scripts/migrate.mjs",
-    "seed": "node scripts/seed.mjs"
+    "seed": "node scripts/seed.mjs",
+    "media:move": "tsx --env-file=.env.local src/jobs/move-media-to-r2.ts"
   },
   "dependencies": {
     "@craftgali/shared": "*",
     "@hono/node-server": "^1.13.0",
+    "aws4fetch": "^1.0.20",
     "hono": "^4.6.0",
     "jose": "^6.2.10",
     "pg": "^8.23.0"
