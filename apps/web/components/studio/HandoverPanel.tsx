@@ -20,10 +20,12 @@ const EMPTY: ListingState = null;
 export function HandoverPanel({
   city,
   neighbourhood,
+  pincode = null,
   tone = "panel",
 }: {
   city: string | null;
   neighbourhood: string;
+  pincode?: string | null;
   tone?: "panel" | "alert";
 }) {
   const [state, action] = useActionState(updateHandoverAction, EMPTY);
@@ -81,6 +83,24 @@ export function HandoverPanel({
             placeholder="Bandra West"
             aria-invalid={state?.field === "neighbourhood" || undefined}
           />
+        </label>
+
+        <label className="cg-field">
+          <span className="cg-field__label">
+            Pincode <span className="cg-field__hint">optional · private</span>
+          </span>
+          <input
+            name="pincode"
+            defaultValue={pincode ?? ""}
+            inputMode="numeric"
+            pattern="[1-9][0-9]{5}"
+            maxLength={6}
+            placeholder="400050"
+            aria-invalid={state?.field === "pincode" || undefined}
+          />
+          <span className="cg-field__hint">
+            Never shown to buyers. It only lets us tell them how far away you are.
+          </span>
         </label>
 
         <SubmitButton busy="Saving…">Save</SubmitButton>

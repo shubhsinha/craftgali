@@ -1,16 +1,18 @@
 import Link from "next/link";
-import { placeholder } from "@/lib/media";
+import { ArtistSubscribe } from "@/components/issues/ArtistSubscribe";
+import { mediaUrl, placeholder } from "@/lib/media";
 import type { Place } from "@/lib/place";
 import type { Review, ShopRating, ReviewStanding } from "@craftgali/shared/contracts";
 import { ReviewForm } from "./ReviewForm";
 import { SaveButton } from "./SaveButton";
 import { ShareButton } from "./ShareButton";
-import { alsoBy, studioFor } from "@craftgali/shared/sample-data";
-import type { Piece } from "@craftgali/shared/types";
+import type { Piece, Studio } from "@craftgali/shared/types";
 import { Gallery } from "./Gallery";
 import { PieceCard, rupees } from "./PieceCard";
+import { AuctionPanel } from "./AuctionPanel";
+import type { AuctionView } from "@craftgali/shared/contracts";
 
-const STREAM_LABEL = { art: "Paintings & Canvas", decor: "Handcrafted Objects" } as const;
+const STREAM_LABEL = { art: "Art & Paintings", decor: "Handmade Decor" } as const;
 
 /**
  * P6 — the listing. Deliberately in shell chrome rather than the artist's skin:
@@ -24,7 +26,11 @@ export function ListingPage({
   standing,
   saved,
   saveCount,
-  savable,
+  studio,
+  more = [],
+  auction = null,
+  signedIn = false,
+  community = null,
 }: {
   piece: Piece;
   place?: Place;
@@ -34,11 +40,16 @@ export function ListingPage({
   standing?: ReviewStanding;
   saved?: boolean;
   saveCount?: number;
-  savable?: boolean;
+  /** The maker as the API counted it. Null if the shop has closed. */
+  studio?: Studio | null;
+  /** The maker's other live pieces. */
+  more?: Piece[];
+  /** Set while the piece is up for auction: bidding replaces Buy Now. */
+  auction?: AuctionView | null;
+  signedIn?: boolean;
+  community?: { name: string; memberCount: number } | null;
 }) {
-  const studio = studioFor(piece.studio.handle);
   const detail = piece.detail;
-  const siblings = alsoBy(piece.studio.handle, piece.id);
 
   return (
     <main className="cg-listing">
@@ -114,6 +125,10 @@ export function ListingPage({
                 .join(" · ")}
             </p>
 
+            {auction ? (
+              <AuctionPanel auction={auction} signedIn={Boolean(signedIn)} />
+            ) : (
+            <>
             <div className="cg-listing__price">
               <span className="cg-listing__figure">{rupees(piece.priceInr)}</span>
               <span className="cg-listing__keeps">
@@ -125,27 +140,25 @@ export function ListingPage({
 
             <div className="cg-listing__actions">
               <Link href={`/messages?about=${piece.id}`} className="cg-btn cg-btn--solid cg-btn--block">
-                Message {studio?.shortName ?? "the artist"}
+                Buy Now
               </Link>
               {piece.negotiable ? (
                 <Link href={`/messages?offer=${piece.id}`} className="cg-btn cg-btn--outline cg-btn--block">
                   Make an offer
                 </Link>
               ) : null}
+            </div>
+            </>
+            )}
+            <div className="cg-listing__actions">
               <div className="cg-listing__pair">
-                {savable ? (
-                  <SaveButton
-                    listingId={piece.id}
-                    saved={Boolean(saved)}
-                    count={saveCount}
-                    tone="wide"
-                    next={`/listing/${piece.id}`}
-                  />
-                ) : (
-                  <span className="cg-btn cg-btn--quiet cg-btn--block" aria-disabled="true">
-                    Save
-                  </span>
-                )}
+                <SaveButton
+                  listingId={piece.id}
+                  saved={Boolean(saved)}
+                  count={saveCount}
+                  tone="wide"
+                  next={`/listing/${piece.id}`}
+                />
                 <ShareButton title={piece.title} />
               </div>
             </div>
@@ -194,7 +207,7 @@ export function ListingPage({
               <div className="cg-maker__head">
                 <span
                   className="cg-maker__face"
-                  style={{ backgroundImage: `url(${placeholder(studio.seed, 120, 120)})` }}
+                  style={{ backgroundImage: `url(${studio.avatarId ? mediaUrl(studio.avatarId) : placeholder(studio.seed, 120, 120)})` }}
                 />
                 <div>
                   <p className="cg-maker__name">{studio.name}</p>
@@ -220,19 +233,25 @@ export function ListingPage({
                   figure={rating?.rating ?? "—"}
                   label={rating?.count ? `${rating.count} ${rating.count === 1 ? "review" : "reviews"}` : "No reviews yet"}
                 />
-                <Stat figure={studio.stats.repliesIn} label="Replies in" />
+                {studio.stats.repliesIn ? <Stat figure={studio.stats.repliesIn} label="Replies in" /> : null}
                 <Stat figure={studio.stats.live} label="Pieces live" />
               </dl>
 
               <Link href={`/artist/${studio.handle}`} className="cg-maker__link">
                 Visit the atelier →
               </Link>
+              <ArtistSubscribe handle={studio.handle} shopName={studio.name} source="listing" />
+              {community ? (
+                <Link href={`/community/${studio.handle}`} className="cg-maker__link">
+                  Join {community.name} · {community.memberCount} {community.memberCount === 1 ? "member" : "members"} →
+                </Link>
+              ) : null}
             </section>
           ) : null}
         </aside>
       </div>
 
-      {siblings.length ? (
+      {more.length ? (
         <section className="cg-alsoby">
           <header className="cg-section__head">
             <h2 className="cg-section__title">More from {piece.studio.name}</h2>
@@ -241,7 +260,7 @@ export function ListingPage({
             </Link>
           </header>
           <div className="cg-alsoby__grid">
-            {siblings.map((sibling) => (
+            {more.map((sibling) => (
               <PieceCard key={sibling.id} piece={sibling} />
             ))}
           </div>

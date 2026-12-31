@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import type { InboxResponse, OpenedThreadResponse } from "@craftgali/shared/contracts";
 import { api, ApiError } from "@/lib/api";
 import { requireUser } from "@/lib/guard";
@@ -12,24 +13,25 @@ export const dynamic = "force-dynamic";
  * The inbox — and the front door.
  *
  * Every "Message Anaya" and "Make an offer" link on the site lands here with
- * `?to=` or `?about=`. The API resolves those to a thread (created if new)
+ * `?to=`, `?about=` or (a Pre-Loved piece) `?resale=`. The API resolves those to a thread (created if new)
  * and this page redirects into it. Over the limit, or a target that does not
  * exist, simply shows the inbox — as before.
  */
 export default async function MessagesPage(
   props: {
-    searchParams: Promise<{ to?: string; about?: string; offer?: string }>;
+    searchParams: Promise<{ to?: string; about?: string; offer?: string; resale?: string }>;
   }
 ) {
   const searchParams = await props.searchParams;
   await requireUser("/messages");
 
   const about = searchParams.about ?? searchParams.offer;
-  if (about || searchParams.to) {
+  if (about || searchParams.to || searchParams.resale) {
     try {
       const opened = await api<OpenedThreadResponse>("/threads", {
         method: "POST",
-        body: { about, to: searchParams.to },
+        /* `ref`: the newsletter delivery a click came from, if any (F-14). */
+        body: { about, to: searchParams.to, resale: searchParams.resale, ref: (await cookies()).get("cg_ref")?.value },
       });
       redirect(`/messages/${opened.id}${searchParams.offer ? "?offer=1" : ""}`);
     } catch (error) {

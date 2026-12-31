@@ -28,6 +28,16 @@ export function photoUrl(id: string) {
   return `${pictureBase()}/photos/${id}`;
 }
 
+/** A photo in an artist's newsletter issue. */
+export function issuePhotoUrl(id: string) {
+  return `${pictureBase()}/issue-photos/${id}`;
+}
+
+/** A community cover or post photo. */
+export function communityPhotoUrl(id: string) {
+  return `${pictureBase()}/community-photos/${id}`;
+}
+
 /** A shop's uploaded cover or avatar. */
 export function mediaUrl(id: string) {
   return `${pictureBase()}/media/${id}`;

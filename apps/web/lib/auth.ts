@@ -27,9 +27,9 @@ function cookieIsSecure() {
  *
  * `COOKIE_DOMAIN` is the parent domain the web app and the API share —
  * `.craftgali.com` for `craftgali.com` and `api.craftgali.com`. Set, the
- * browser sends the cookie to both, which is what lets it open a chat stream
- * straight against the API. Unset, the cookie stays on this host and the
- * stream goes through this server's proxy route instead.
+ * browser sends the cookie to both, which lets pictures load straight from
+ * the API. Unset, the cookie stays on this host and pictures go through this
+ * server's proxy routes. Chat uses a ticket, not the cookie.
  */
 export async function startSession(token: string) {
   (await cookies()).set(SESSION_COOKIE, token, {

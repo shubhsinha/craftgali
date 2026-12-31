@@ -5,8 +5,8 @@ import { MobileNav } from "./MobileNav";
 
 const LINKS = [
   { href: "/discover", label: "Discover" },
-  { href: "/discover/art", label: "Paintings & Canvas" },
-  { href: "/discover/decor", label: "Handcrafted Objects" },
+  { href: "/discover/art", label: "Art & Paintings" },
+  { href: "/discover/decor", label: "Handmade Decor" },
   { href: "/fees", label: "Fees" },
 ];
 

@@ -130,6 +130,24 @@ export function StudioForm({
         />
       </label>
 
+      <label className="cg-field">
+        <span className="cg-field__label">
+          Pincode <span className="cg-field__hint">optional · never shown to buyers</span>
+        </span>
+        <input
+          type="text"
+          name="pincode"
+          inputMode="numeric"
+          pattern="[1-9][0-9]{5}"
+          maxLength={6}
+          placeholder="400050"
+          aria-invalid={state?.field === "pincode" || undefined}
+        />
+        <span className="cg-field__hint">
+          Lets buyers who search by pincode find you, with an accurate distance.
+        </span>
+      </label>
+
       {state?.error ? (
         <p className="cg-form__error" role="alert">
           {state.error}

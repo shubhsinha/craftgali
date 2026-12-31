@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { FOUNDING } from "@craftgali/shared/sample-data";
+import { FOUNDING } from "@craftgali/shared/ui-config";
+import { foundingRemaining } from "@/lib/founding";
 
 export const metadata: Metadata = {
   title: "Fees",
@@ -26,7 +27,10 @@ const LINES = [
   },
 ];
 
-export default function FeesPage() {
+/* The founding count is live, so this page renders on request, not at build. */
+export const dynamic = "force-dynamic";
+
+export default async function FeesPage() {
   return (
     <main className="cg-doc">
       <header className="cg-doc__head">
@@ -53,7 +57,7 @@ export default function FeesPage() {
       <div className="cg-notice cg-doc__notice">
         <p className="cg-notice__title">{FOUNDING.tier}</p>
         <p className="cg-notice__body">
-          {FOUNDING.remaining.toLocaleString("en-IN")} of{" "}
+          {(await foundingRemaining()).toLocaleString("en-IN")} of{" "}
           {FOUNDING.total.toLocaleString("en-IN")} Tier-1 spots are still open —{" "}
           {FOUNDING.perks}
         </p>

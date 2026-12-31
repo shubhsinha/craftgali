@@ -1,41 +1,41 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { sendMessageAction } from "@/lib/actions/messages";
+import { chatTicketAction, sendMessageAction } from "@/lib/actions/messages";
 import type { Message, ThreadView as Thread } from "@craftgali/shared/contracts";
 import { looksLikeAdvancePayment } from "@craftgali/shared/messages";
 
 /**
  * The conversation.
  *
- * Messages arrive over a Server-Sent Events stream and nothing here asks the
- * server "anything new?" — the tab sits idle until Postgres says a row landed
- * in this thread. The stream comes straight from the API when the browser can
- * reach it (with the shared session cookie), or through the web server's
- * proxy route when it cannot; the page decides and passes the URL. Sending is
- * a server action; the sender's own message comes back over the same stream
- * as everyone else's, and is reconciled by id against the optimistic copy so
- * it never shows twice.
+ * Live over a WebSocket straight to the API (protocol: apps/api/src/routes/
+ * socket.ts). Nothing polls: the tab sits idle until Postgres says a row
+ * landed in this thread. The socket is opened with a one-minute ticket the
+ * web server mints, and reopened with a fresh one, backing off, whenever it
+ * drops. Sending goes over the socket when it is open and through a server
+ * action when it is not; either way the sender's own message comes back as a
+ * `message` frame and is reconciled against the optimistic copy so it never
+ * shows twice.
  */
 export function ThreadView({
   thread,
   initial,
-  streamUrl,
-  withCredentials = false,
+  socketUrl,
   offer = false,
 }: {
   thread: Thread;
   initial: Message[];
-  /** Where the live stream is: the API itself, or this server's proxy. */
-  streamUrl: string;
-  /** True when the stream is cross-origin and needs the session cookie sent. */
-  withCredentials?: boolean;
+  /** The API's chat socket, or null when the browser cannot reach the API. */
+  socketUrl: string | null;
   offer?: boolean;
 }) {
   const [messages, setMessages] = useState<Message[]>(initial);
   const [draft, setDraft] = useState(offer ? "I'd like to make an offer of ₹" : "");
   const [error, setError] = useState<string | null>(null);
-  const [live, setLive] = useState<"connecting" | "live" | "reconnecting">("connecting");
+  const [live, setLive] = useState<"connecting" | "live" | "reconnecting" | "off">(socketUrl ? "connecting" : "off");
+  const socket = useRef<WebSocket | null>(null);
+  /* Drafts sent over the socket, by client id, so a refusal can be put back. */
+  const inFlight = useRef(new Map<string, { tmpId: string; body: string }>());
   const [pending, start] = useTransition();
   const bottom = useRef<HTMLDivElement>(null);
 
@@ -57,12 +57,60 @@ export function ThreadView({
   }
 
   useEffect(() => {
-    const source = new EventSource(streamUrl, { withCredentials });
-    source.onopen = () => setLive("live");
-    source.onerror = () => setLive("reconnecting"); /* EventSource retries itself */
-    source.addEventListener("message", (e) => absorb(JSON.parse((e as MessageEvent).data)));
-    return () => source.close();
-  }, [streamUrl, withCredentials]);
+    if (!socketUrl) return;
+    let stopped = false;
+    let delay = 1000;
+    let retry: ReturnType<typeof setTimeout> | null = null;
+
+    async function connect() {
+      const ticket = await chatTicketAction().catch(() => null);
+      if (stopped) return;
+      if (!ticket) return schedule();
+
+      const ws = new WebSocket(`${socketUrl}?ticket=${encodeURIComponent(ticket)}`);
+      socket.current = ws;
+      ws.onopen = () => {
+        delay = 1000;
+        ws.send(JSON.stringify({ type: "subscribe", threadId: thread.id }));
+      };
+      ws.onmessage = (event) => {
+        const frame = JSON.parse(String(event.data));
+        if (frame.type === "subscribed") setLive("live");
+        else if (frame.type === "message" && frame.threadId === thread.id) {
+          absorb(frame.message);
+          if (frame.message.senderId !== thread.viewerId) ws.send(JSON.stringify({ type: "read", threadId: thread.id }));
+        } else if (frame.type === "sent") inFlight.current.delete(frame.clientId);
+        else if (frame.type === "error" && frame.clientId) refused(frame.clientId, frame.error);
+      };
+      ws.onclose = () => {
+        if (socket.current === ws) socket.current = null;
+        if (!stopped) schedule();
+      };
+    }
+
+    function schedule() {
+      setLive("reconnecting");
+      retry = setTimeout(connect, delay);
+      delay = Math.min(delay * 2, 30_000);
+    }
+
+    void connect();
+    return () => {
+      stopped = true;
+      if (retry) clearTimeout(retry);
+      socket.current?.close();
+      socket.current = null;
+    };
+  }, [socketUrl, thread.id, thread.viewerId]);
+
+  function refused(clientId: string, message: string) {
+    const draft = inFlight.current.get(clientId);
+    inFlight.current.delete(clientId);
+    if (!draft) return;
+    setMessages((m) => m.filter((x) => x.id !== draft.tmpId));
+    setDraft(draft.body);
+    setError(message);
+  }
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "end" });
@@ -81,6 +129,13 @@ export function ThreadView({
     setMessages((m) => [...m, tmp]);
     setDraft("");
     setError(null);
+
+    const ws = socket.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      inFlight.current.set(tmp.id, { tmpId: tmp.id, body });
+      ws.send(JSON.stringify({ type: "send", threadId: thread.id, body, clientId: tmp.id }));
+      return;
+    }
 
     start(async () => {
       const result = await sendMessageAction(thread.id, body);
@@ -143,7 +198,7 @@ export function ThreadView({
       </form>
 
       <p className={`cg-chat__status cg-chat__status--${live}`}>
-        {live === "live" ? "Live" : live === "connecting" ? "Connecting…" : "Reconnecting…"}
+        {live === "live" ? "Live" : live === "connecting" ? "Connecting…" : live === "off" ? "Refresh for new messages" : "Reconnecting…"}
       </p>
       {error ? <p className="cg-form__error" role="alert">{error}</p> : null}
     </div>

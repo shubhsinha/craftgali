@@ -124,8 +124,8 @@ export async function api<T = unknown>(path: string, options: Options = {}): Pro
 
 /**
  * The API's origin as the browser should reach it, for pictures and the
- * chat stream. Unset means the browser cannot reach the API directly, and
- * those go through this server's own proxy routes instead.
+ * chat socket. Unset, pictures go through this server's proxy routes and
+ * live chat is off.
  */
 export function publicApiOrigin() {
   return (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/$/, "");

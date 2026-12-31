@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { SAFE_ZONES } from "@craftgali/shared/sample-data";
 
 export const metadata: Metadata = {
   title: "Trust & Safety",
@@ -22,7 +21,7 @@ const RULES = [
   {
     figure: "03",
     title: "Meet in a Safe Exchange Zone",
-    body: `${SAFE_ZONES.count} vetted public handover points across ${SAFE_ZONES.cities} cities — mall atriums, cafés and gallery lobbies with staff and cameras. A listing never stores an exact address; buyers see a neighbourhood and a city, nothing more.`,
+    body: "Meet in busy public places — mall atriums, cafés and gallery lobbies with staff and cameras. A listing never stores an exact address; buyers see a neighbourhood and a city, nothing more.",
   },
   {
     figure: "04",

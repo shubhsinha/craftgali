@@ -18,7 +18,7 @@ import { SESSION_COOKIE } from "@craftgali/shared/session";
 
 /* Everything under these is private. Browsing — the feed, a listing, a
    storefront — is deliberately open, so those prefixes are absent. */
-const PRIVATE = ["/settings", "/messages", "/saved", "/sell", "/studio"];
+const PRIVATE = ["/settings", "/messages", "/saved", "/sell", "/studio", "/purchases", "/staff", "/notifications"];
 
 /*
  * Middleware deliberately does NOT send signed-in visitors away from /sign-in.

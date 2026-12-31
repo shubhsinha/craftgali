@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import type { ListingPageResponse } from "@craftgali/shared/contracts";
+import type { AuctionResponse, ListingPageResponse } from "@craftgali/shared/contracts";
 import { ListingPage } from "@/components/marketplace/ListingPage";
 import { api, ApiError } from "@/lib/api";
 import { readPlace } from "@/lib/place";
+import { currentUser } from "@/lib/auth";
 
-/* Real listings and seeded comp pieces both resolve in the API, which measures
-   the handover distance from the buyer's place and says whether the viewer
-   may save or review it. */
+/* The API resolves the listing, measures the handover distance from the
+   buyer's place, and says whether the viewer has saved or may review it. */
 async function load(id: string): Promise<ListingPageResponse | null> {
   const place = await readPlace();
   try {
@@ -37,16 +37,27 @@ export default async function Page(props: { params: Promise<{ id: string }> }) {
   const data = await load(params.id);
   if (!data) notFound();
 
+  /* Up for auction: the bid panel needs the viewer's standing, which is live
+     and so never read through the cached /v1/public prefix. */
+  const user = await currentUser();
+  const auction = data.piece.auction
+    ? (await api<AuctionResponse>(`/auctions/${data.piece.auction.id}`)).auction
+    : null;
+
   return (
     <ListingPage
       piece={data.piece}
+      community={data.community ?? null}
       place={await readPlace()}
       rating={data.rating}
       reviews={data.reviews}
       standing={data.standing}
       saved={data.saved}
       saveCount={data.saveCount}
-      savable={data.savable}
+      studio={data.studio}
+      more={data.more}
+      auction={auction}
+      signedIn={Boolean(user)}
     />
   );
 }

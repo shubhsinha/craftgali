@@ -16,6 +16,7 @@ export async function AppHeader() {
   const me = await session();
   const user = me?.user ?? null;
   const unread = me?.unread ?? 0;
+  const alerts = me?.alerts ?? 0;
   const place = await readPlace();
 
   return (
@@ -25,7 +26,7 @@ export async function AppHeader() {
 
         <Suspense fallback={<div className="cg-search" />}>
           <SearchField
-            place={<CityPicker city={place.city} radiusKm={place.radiusKm} precise={place.precise} />}
+            place={<CityPicker city={place.city} radiusKm={place.radiusKm} precise={place.precise} pincode={place.pincode} />}
           />
         </Suspense>
 
@@ -33,7 +34,7 @@ export async function AppHeader() {
           <div className="cg-hide-md">
             <ThemeControls compact />
           </div>
-          <AccountMenu user={user} unread={unread} />
+          <AccountMenu user={user} unread={unread} alerts={alerts} />
         </div>
       </div>
     </header>

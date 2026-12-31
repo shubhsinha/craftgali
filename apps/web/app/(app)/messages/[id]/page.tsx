@@ -29,12 +29,9 @@ export default async function ThreadPage(
   }
   const { thread, messages } = data;
 
-  /* The live stream: straight from the API when the browser can reach it and
-     shares the session cookie, else through this server's proxy route. */
-  const direct = publicApiOrigin() && process.env.COOKIE_DOMAIN;
-  const streamUrl = direct
-    ? `${publicApiOrigin()}/v1/threads/${thread.id}/stream`
-    : `/api/messages/${thread.id}/stream`;
+  /* The chat socket lives on the API; the browser must be able to reach it. */
+  const origin = publicApiOrigin();
+  const socketUrl = origin ? `${origin.replace(/^http/, "ws")}/v1/ws` : null;
 
   return (
     <main className="cg-chat">
@@ -51,7 +48,9 @@ export default async function ThreadPage(
           {thread.subject ? (
             <p className="cg-chat__subject">
               about{" "}
-              {thread.listingId ? (
+              {thread.resaleId ? (
+                <Link href={`/pre-loved/${thread.resaleId}`}>{thread.subject}</Link>
+              ) : thread.listingId ? (
                 <Link href={`/listing/${thread.listingId}`}>{thread.subject}</Link>
               ) : (
                 thread.subject
@@ -64,8 +63,7 @@ export default async function ThreadPage(
       <ThreadView
         thread={thread}
         initial={messages}
-        streamUrl={streamUrl}
-        withCredentials={Boolean(direct)}
+        socketUrl={socketUrl}
         offer={Boolean(searchParams.offer)}
       />
     </main>

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { PinIcon } from "@/components/shell/icons";
 import { SaveButton } from "./SaveButton";
 import { pieceImage } from "@/lib/media";
+import { timeLeft } from "@/lib/auction";
 import type { Piece } from "@craftgali/shared/types";
 
 export function rupees(amount: number) {
@@ -23,10 +24,14 @@ export function PieceCard({
   savable?: boolean;
 }) {
   const aspect = piece.aspect ?? 1.2;
+  /* A Pre-Loved piece is a resale: its own page, a chat with the reseller,
+     and no listing row to save against. */
+  const href = piece.resaleOf ? `/pre-loved/${piece.id}` : `/listing/${piece.id}`;
+  const ask = piece.resaleOf ? `/messages?resale=${piece.id}` : `/messages?about=${piece.id}`;
 
   return (
     <article className="cg-piece">
-      <Link href={`/listing/${piece.id}`} className="cg-piece__plate">
+      <Link href={href} className="cg-piece__plate">
         <img
           src={pieceImage(piece, 500, Math.round(500 * aspect))}
           alt={piece.title}
@@ -41,26 +46,40 @@ export function PieceCard({
         ) : null}
         {piece.verifiedMaker ? (
           <span className="cg-piece__badge">Verified maker</span>
+        ) : piece.resaleOf ? (
+          <span className="cg-piece__badge">Pre-Loved</span>
         ) : null}
       </Link>
 
-      {savable ? (
+      {savable && !piece.resaleOf ? (
         <SaveButton listingId={piece.id} saved={saved} next="/discover" />
       ) : null}
 
       <div className="cg-piece__body">
-        <Link href={`/listing/${piece.id}`} className="cg-piece__title">
+        <Link href={href} className="cg-piece__title">
           {piece.title}
         </Link>
         <p className="cg-piece__meta">
           {piece.studio.name} · {piece.medium} · {piece.dimensions}
         </p>
-        <div className="cg-piece__foot">
-          <span className="cg-piece__price">{rupees(piece.priceInr)}</span>
-          <Link href={`/messages?about=${piece.id}`} className="cg-piece__cta">
-            {piece.negotiable ? "Make an offer" : "Inquire"}
-          </Link>
-        </div>
+        {piece.auction ? (
+          <div className="cg-piece__foot">
+            <span className="cg-piece__price">
+              {rupees(piece.auction.currentInr)}
+              <span className="cg-piece__bids" suppressHydrationWarning>
+                {piece.auction.bids === 1 ? "1 bid" : `${piece.auction.bids} bids`} · {timeLeft(piece.auction.endsAt)}
+              </span>
+            </span>
+            <Link href={href} className="cg-piece__cta">Bid</Link>
+          </div>
+        ) : (
+          <div className="cg-piece__foot">
+            <span className="cg-piece__price">{rupees(piece.priceInr)}</span>
+            <Link href={ask} className="cg-piece__cta">
+              {piece.negotiable ? "Make an offer" : "Buy Now"}
+            </Link>
+          </div>
+        )}
       </div>
     </article>
   );

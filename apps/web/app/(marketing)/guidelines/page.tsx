@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { SAFE_ZONES } from "@craftgali/shared/sample-data";
 
 export const metadata: Metadata = {
   title: "Guidelines",
@@ -36,7 +35,7 @@ const SECTIONS = [
   {
     heading: "How a handover works",
     rules: [
-      `Agree the price in chat, then meet. ${SAFE_ZONES.count} Safe Exchange Zones across ${SAFE_ZONES.cities} cities exist for exactly this.`,
+      "Agree the price in chat, then meet somewhere busy and public.",
       "Money moves when the piece does. CraftGali processes no payments and takes no commission, so nobody here can reverse a transfer for you.",
       "Never publish an exact home or studio address on a listing. Neighbourhood and city only.",
       "Turn up, or say you cannot. Reply time is shown on every piece you list and it feeds where you rank.",

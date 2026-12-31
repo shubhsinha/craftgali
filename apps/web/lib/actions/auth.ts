@@ -150,6 +150,7 @@ export async function openStudioAction(_prev: FormState, form: FormData): Promis
         handle: text(form, "handle"),
         city: text(form, "city"),
         neighbourhood: text(form, "neighbourhood"),
+        pincode: text(form, "pincode"),
         categories: form.getAll("categories").map(String).filter(Boolean),
       },
     });

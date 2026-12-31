@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { placeholder } from "@/lib/media";
-import { STUDIOS, shelfFor } from "@craftgali/shared/sample-data";
+import { mediaUrl, placeholder } from "@/lib/media";
 import { SKINS } from "@craftgali/shared/skins";
-import type { ShopRating } from "@craftgali/shared/contracts";
+import type { StudiosResponse } from "@craftgali/shared/contracts";
 import { api } from "@/lib/api";
 
 export const metadata: Metadata = {
@@ -18,16 +17,11 @@ export const dynamic = "force-dynamic";
 
 /** The directory behind the landing page's storefront strip. */
 export default async function StudiosPage() {
-  /* One query for the whole page, rather than a rating lookup per row. */
-  const ratings = new Map(
-    Object.entries(
-      await api<Record<string, ShopRating>>("/storefronts/ratings", {
-        publicWhenAnonymous: true,
-        auth: false,
-        query: { handles: STUDIOS.map((studio) => studio.handle).join(",") },
-      }),
-    ),
-  );
+  /* One request: real shops, their counted figures and their ratings. */
+  const { studios, ratings } = await api<StudiosResponse>("/storefronts", {
+    publicWhenAnonymous: true,
+    auth: false,
+  });
 
   return (
     <main className="cg-doc cg-studios">
@@ -41,9 +35,11 @@ export default async function StudiosPage() {
         </p>
       </header>
 
+      {studios.length ? null : <p className="cg-lede">No studios have opened yet.</p>}
+
       <ul className="cg-studios__list">
-        {STUDIOS.map((studio) => {
-          const { live, sold } = shelfFor(studio.handle);
+        {studios.map((studio) => {
+          const rating = ratings[studio.handle];
 
           return (
             <li key={studio.handle}>
@@ -56,7 +52,7 @@ export default async function StudiosPage() {
               >
                 <span
                   className="cg-studiorow__face"
-                  style={{ backgroundImage: `url(${placeholder(studio.seed, 120, 120)})` }}
+                  style={{ backgroundImage: `url(${studio.avatarId ? mediaUrl(studio.avatarId) : placeholder(studio.seed, 120, 120)})` }}
                 />
 
                 <span className="cg-studiorow__body">
@@ -74,10 +70,8 @@ export default async function StudiosPage() {
 
                   <span className="cg-studiorow__counts">
                     <span>
-                      {live.length} live · {sold.length + studio.stats.sold} sold ·{" "}
-                      {ratings.get(studio.handle)
-                        ? `${ratings.get(studio.handle)!.rating} ★ (${ratings.get(studio.handle)!.count})`
-                        : "no reviews yet"}
+                      {studio.stats.live} live · {studio.stats.sold} sold ·{" "}
+                      {rating?.count ? `${rating.rating} ★ (${rating.count})` : "no reviews yet"}
                     </span>
                     <span className="cg-studiorow__skin">{SKINS[studio.skin].name}</span>
                   </span>

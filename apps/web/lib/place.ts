@@ -21,8 +21,10 @@ export interface Place {
   radiusKm: number;
   /** Their own coordinates, if they offered them. Otherwise the city centre. */
   point: { lat: number; lng: number };
-  /** True when the point came from the browser rather than the city centre. */
+  /** True when the point came from the browser or a pincode rather than the city centre. */
   precise: boolean;
+  /** Set when the buyer searched by pincode; the point is that pincode's centre. */
+  pincode?: string;
 }
 
 interface StoredPlace {
@@ -30,6 +32,7 @@ interface StoredPlace {
   r?: number;
   lat?: number;
   lng?: number;
+  p?: string;
 }
 
 export async function readPlace(): Promise<Place> {
@@ -55,6 +58,7 @@ export async function readPlace(): Promise<Place> {
     radiusKm,
     point: precise ? { lat: stored.lat!, lng: stored.lng! } : { lat: city.lat, lng: city.lng },
     precise,
+    ...(precise && typeof stored.p === "string" && /^[1-9][0-9]{5}$/.test(stored.p) ? { pincode: stored.p } : {}),
   };
 }
 

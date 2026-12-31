@@ -6,12 +6,14 @@ import {
   ToranDivider,
 } from "@/components/brand/Heritage";
 import { PieceCard } from "@/components/marketplace/PieceCard";
+import { NewsletterSignup } from "@/components/newsletter/NewsletterSignup";
 import { SearchIcon } from "@/components/shell/icons";
 import { CityPicker } from "@/components/shell/CityPicker";
-import { FOUNDING, PIECES, showcaseStudios } from "@craftgali/shared/sample-data";
+import { FOUNDING } from "@craftgali/shared/ui-config";
 import { SKINS } from "@craftgali/shared/skins";
-import { placeholder } from "@/lib/media";
-import type { Stream } from "@craftgali/shared/types";
+import { mediaUrl, pieceImage, placeholder } from "@/lib/media";
+import type { SpotlightResponse } from "@craftgali/shared/contracts";
+import type { Piece, Stream, Studio } from "@craftgali/shared/types";
 import type { Place } from "@/lib/place";
 
 /**
@@ -22,21 +24,40 @@ import type { Place } from "@/lib/place";
  * medallion, the rangoli rule and the toran carry the craft reading so the
  * glass surfaces themselves can stay plain.
  */
-export function LandingPage({ stream = "art", place }: { stream?: Stream; place: Place }) {
+export function LandingPage({
+  stream = "art",
+  place,
+  pieces,
+  studios,
+  totalStudios,
+  spotlight = null,
+}: {
+  stream?: Stream;
+  place: Place;
+  /** Live pieces near the visitor in this stream, from the feed. */
+  pieces: Piece[];
+  /** A few real shops for the strip. */
+  studios: Studio[];
+  /** Every active storefront. */
+  totalStudios: number;
+  /** F-09 this week's Local Artist in the visitor's city, if any shop qualifies. */
+  spotlight?: SpotlightResponse["spotlight"];
+}) {
   return (
     <main>
-      <Hero place={place} />
-      <Gallery stream={stream} />
+      <Hero place={place} claimed={totalStudios} />
+      <Gallery stream={stream} pieces={pieces} />
       <ToranDivider />
-      <Spotlight />
-      <Storefronts />
+      {spotlight ? <ArtistOfTheWeek spotlight={spotlight} /> : <Spotlight />}
+      <Storefronts studios={studios} total={totalStudios} />
+      <WeeklyEmail />
     </main>
   );
 }
 
 /* ---------------------------------------------------------------- hero --- */
 
-function Hero({ place }: { place: Place }) {
+function Hero({ place, claimed }: { place: Place; claimed: number }) {
   return (
     <section className="cg-hero">
       <HeroMedallion />
@@ -59,6 +80,7 @@ function Hero({ place }: { place: Place }) {
             city={place.city}
             radiusKm={place.radiusKm}
             precise={place.precise}
+            pincode={place.pincode}
           />
           <label className="cg-hero__keyword">
             <SearchIcon size={15} />
@@ -77,21 +99,23 @@ function Hero({ place }: { place: Place }) {
 
         <span className="cg-hero__slogan">Crafted Locally, Cherished Globally</span>
 
-        <FoundingMeter />
+        <FoundingMeter claimed={claimed} />
       </div>
     </section>
   );
 }
 
-function FoundingMeter() {
-  const pct = Math.round((FOUNDING.claimed / FOUNDING.total) * 100);
+/* Claimed is every storefront opened so far; the cap and perks are the programme's. */
+function FoundingMeter({ claimed }: { claimed: number }) {
+  const remaining = Math.max(0, FOUNDING.total - claimed);
+  const pct = Math.round((claimed / FOUNDING.total) * 100);
 
   return (
     <div className="cg-meter">
       <div className="cg-meter__head">
         <span className="cg-eyebrow">{FOUNDING.tier}</span>
         <span className="cg-meter__count">
-          {FOUNDING.claimed.toLocaleString("en-IN")} claimed
+          {claimed.toLocaleString("en-IN")} claimed
         </span>
       </div>
 
@@ -100,7 +124,7 @@ function FoundingMeter() {
         role="meter"
         aria-valuemin={0}
         aria-valuemax={FOUNDING.total}
-        aria-valuenow={FOUNDING.claimed}
+        aria-valuenow={claimed}
         aria-label={FOUNDING.tier}
       >
         <span className="cg-meter__fill" style={{ width: `${pct}%` }} />
@@ -108,7 +132,7 @@ function FoundingMeter() {
       </div>
 
       <p className="cg-meter__note">
-        {FOUNDING.remaining.toLocaleString("en-IN")} of{" "}
+        {remaining.toLocaleString("en-IN")} of{" "}
         {FOUNDING.total.toLocaleString("en-IN")} Tier-1 spots left — {FOUNDING.perks}
       </p>
 
@@ -127,16 +151,13 @@ function FoundingMeter() {
 /* ------------------------------------------------------------- gallery --- */
 
 const TABS = [
-  { id: "art" as const, label: "Paintings & Canvas", href: "/?stream=art" },
-  { id: "decor" as const, label: "Handcrafted Objects", href: "/?stream=decor" },
+  { id: "art" as const, label: "Art & Paintings", href: "/?stream=art" },
+  { id: "decor" as const, label: "Handmade Decor", href: "/?stream=decor" },
 ];
 
-function Gallery({ stream }: { stream: Stream }) {
-  /* The landing page is a shop window, not the feed: it shows verified work
-     only, and never more than six pieces before handing over to /discover. */
-  const shown = PIECES.filter(
-    (piece) => piece.stream === stream && piece.verifiedMaker && !piece.soldForInr,
-  ).slice(0, 6);
+function Gallery({ stream, pieces }: { stream: Stream; pieces: Piece[] }) {
+  /* A shop window, not the feed: never more than six pieces before /discover. */
+  const shown = pieces.filter((piece) => !piece.soldForInr).slice(0, 6);
 
   return (
     <section className="cg-wrap">
@@ -152,9 +173,6 @@ function Gallery({ stream }: { stream: Stream }) {
             {tab.label}
           </Link>
         ))}
-        <span className="cg-stream" aria-disabled="true">
-          Verified Makers only
-        </span>
       </nav>
 
       <div className="cg-gallery">
@@ -186,33 +204,74 @@ function Spotlight() {
           </Link>
         </div>
 
-        <div className="cg-spotlight__card">
-          <p className="cg-spotlight__name">Meera&rsquo;s Clay Atelier</p>
-          <p className="cg-spotlight__place">Bandra West • 1.4 km away</p>
-          <p className="cg-spotlight__quote">
-            &ldquo;Crafting slow-made stoneware ceramics right in the
-            neighbourhood—shipped with pride across the globe.&rdquo;
+      </section>
+    </div>
+  );
+}
+
+/* F-09: picked by the API once a week per city, never the same shop twice in 12 weeks. */
+function ArtistOfTheWeek({ spotlight }: { spotlight: NonNullable<SpotlightResponse["spotlight"]> }) {
+  const { studio, pieces } = spotlight;
+  return (
+    <div className="cg-wrap">
+      <section className="cg-spotlight">
+        <JaliCorners />
+        <div>
+          <p className="cg-eyebrow">Local Artist of the Week</p>
+          <h2 className="cg-spotlight__title">{studio.name}</h2>
+          <p className="cg-spotlight__body">
+            {[studio.discipline, studio.neighbourhood ? `${studio.neighbourhood}, ${studio.city}` : studio.city]
+              .filter(Boolean)
+              .join(" · ")}
           </p>
+          {pieces.length ? (
+            <ul className="cg-spotlight__pieces">
+              {pieces.map((piece) => (
+                <li key={piece.id}>
+                  <Link href={`/listing/${piece.id}`}>
+                    <img src={pieceImage(piece, 240, 240)} alt="" loading="lazy" />
+                    <span>{piece.title}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <Link href={`/artist/${studio.handle}`} className="cg-btn cg-btn--solid">
+            Visit {studio.shortName}&rsquo;s storefront
+          </Link>
         </div>
       </section>
     </div>
   );
 }
 
+/* F-10: the weekly email, right on the landing page. */
+function WeeklyEmail() {
+  return (
+    <section className="cg-wrap cg-weekly">
+      <header className="cg-section__head">
+        <h2 className="cg-section__title">New work near you, once a week</h2>
+      </header>
+      <NewsletterSignup source="landing" />
+    </section>
+  );
+}
+
 /* --------------------------------------------------------- storefronts --- */
 
-function Storefronts() {
+function Storefronts({ studios, total }: { studios: Studio[]; total: number }) {
+  if (!studios.length) return null;
   return (
     <section className="cg-wrap cg-storefronts">
       <header className="cg-section__head">
         <h2 className="cg-section__title">Ateliers, painted by their maker</h2>
         <Link href="/studios" className="cg-section__more">
-          See all 1,416 studios →
+          See all {total.toLocaleString("en-IN")} studios →
         </Link>
       </header>
 
       <div className="cg-storefronts__grid">
-        {showcaseStudios().map((studio) => (
+        {studios.map((studio) => (
           <Link
             key={studio.handle}
             href={`/artist/${studio.handle}`}
@@ -221,7 +280,7 @@ function Storefronts() {
           >
             <div
               className="cg-skincard__img"
-              style={{ backgroundImage: `url(${placeholder(studio.seed, 400, 300)})` }}
+              style={{ backgroundImage: `url(${studio.coverId ? mediaUrl(studio.coverId) : placeholder(studio.seed, 400, 300)})` }}
             />
             <div className="cg-skincard__body">
               <span className="cg-skincard__name">{studio.name}</span>

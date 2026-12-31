@@ -104,3 +104,74 @@
   .cg-msg { max-width: 88%; }
   .cg-chat__log { max-height: 52vh; }
 }
+
+/* Your purchases — relisting in Pre-Loved. */
+.cg-purchases { display: flex; flex-direction: column; gap: 12px; list-style: none; padding: 0; }
+.cg-purchase { padding: 18px 20px; }
+.cg-purchase__title { font-size: 1.05rem; margin: 0 0 4px; }
+.cg-purchase__meta { color: var(--cg-muted, inherit); margin: 0 0 10px; }
+.cg-relist { display: grid; gap: 10px; margin-top: 10px; }
+.cg-relist__status { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Auctions — the bid panel on a listing, and the line on a card. */
+.cg-auction { display: grid; gap: 6px; margin-bottom: 14px; }
+.cg-auction__label { margin: 0; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; }
+.cg-auction__meta { margin: 0; font-size: 0.9rem; }
+.cg-auction__form { display: grid; gap: 8px; margin-top: 6px; }
+.cg-piece__bids { display: block; font-size: 0.75rem; font-weight: 400; }
+
+/* M3 newsletter: signup, preferences, editor console. */
+.cg-newsletter { display: grid; gap: 12px; max-width: 520px; }
+.cg-newsletter__interests { border: 0; padding: 0; margin: 0; display: flex; gap: 14px; flex-wrap: wrap; }
+.cg-newsletter__tick { display: flex; gap: 8px; align-items: flex-start; font-size: 0.92rem; }
+.cg-newsletter__one { margin-top: 8px; }
+.cg-weekly { padding-bottom: 48px; }
+.cg-edition { display: grid; gap: 18px; }
+.cg-edition__form { display: grid; gap: 12px; }
+.cg-edition__pieces { display: grid; gap: 6px; padding-left: 18px; }
+.cg-edition__pieces li { display: flex; justify-content: space-between; gap: 12px; }
+.cg-edition__actions { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-end; }
+.cg-edition__report { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin: 0; }
+.cg-edition__report div { padding: 10px; border: 1px solid var(--cg-edge); border-radius: 10px; }
+.cg-edition__report dt { font-size: 0.8rem; }
+.cg-edition__report dd { margin: 4px 0 0; font-size: 1.4rem; }
+
+/* M4 communities. */
+.cg-community { max-width: 760px; margin: 0 auto; padding: 24px 16px 64px; display: grid; gap: 18px; }
+.cg-community__cover { width: 100%; max-height: 260px; object-fit: cover; border-radius: 14px; }
+.cg-community__head { display: grid; gap: 10px; }
+.cg-community__me { display: flex; gap: 14px; }
+.cg-join, .cg-composer { display: grid; gap: 10px; }
+.cg-composer { padding: 14px; border: 1px solid var(--cg-edge); border-radius: 14px; }
+.cg-post { padding: 14px; border: 1px solid var(--cg-edge); border-radius: 14px; display: grid; gap: 10px; }
+.cg-post--pinned { border-width: 2px; }
+.cg-post__meta { font-size: 0.82rem; opacity: 0.75; margin: 0; }
+.cg-post__body { white-space: pre-wrap; margin: 0; }
+.cg-post__photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; }
+.cg-post__photos img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; }
+.cg-post__pieces { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.cg-post__piece { display: flex; gap: 10px; align-items: center; }
+.cg-post__piece img { border-radius: 6px; object-fit: cover; }
+.cg-post__tools, .cg-comment__tools { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.cg-comments { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.cg-comment { font-size: 0.94rem; display: flex; gap: 6px; flex-wrap: wrap; align-items: baseline; }
+.cg-comment-form, .cg-report { display: flex; gap: 8px; flex-wrap: wrap; }
+.cg-comment-form input, .cg-report input { flex: 1; min-width: 180px; }
+.cg-act { display: inline-flex; gap: 6px; align-items: center; margin: 0; }
+.cg-act__link { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; font-size: 0.88rem; }
+.cg-act__note { font-size: 0.85rem; opacity: 0.8; }
+.cg-member { display: flex; gap: 14px; align-items: center; }
+.cg-report-item { display: grid; gap: 6px; padding: 12px 0; border-bottom: 1px solid var(--cg-edge); }
+.cg-late { color: #b3261e; font-weight: 600; }
+.cg-community-list { list-style: none; padding: 0; display: grid; gap: 8px; }
+
+/* M5 artist newsletters. */
+.cg-artist-sub { margin-top: 12px; }
+.cg-front__newsletter { max-width: 560px; margin: 24px auto; padding: 0 16px; display: grid; gap: 8px; }
+.cg-issue__preview { width: 100%; min-height: 480px; border: 1px solid var(--cg-edge); border-radius: 12px; background: #fff; }
+.cg-subs { display: grid; gap: 8px; }
+.cg-subs__count { font-size: 1.1rem; margin: 0; }
+.cg-subs__weeks { list-style: none; padding: 0; margin: 0; display: flex; gap: 8px; align-items: flex-end; height: 72px; }
+.cg-subs__weeks li { display: grid; justify-items: center; gap: 4px; }
+.cg-subs__bar { display: block; width: 18px; min-height: 2px; background: currentColor; opacity: 0.5; border-radius: 4px 4px 0 0; }
+.cg-subs__n { font-size: 0.75rem; }

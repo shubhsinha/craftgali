@@ -38,6 +38,7 @@ export default async function Page(props: { params: Promise<{ handle: string }> 
   return (
     <StorefrontPage
       studio={data.studio}
+      community={data.community ?? null}
       live={data.live}
       sold={data.sold}
       rating={data.rating}

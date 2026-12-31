@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { FOUNDING } from "@craftgali/shared/sample-data";
+import { FOUNDING } from "@craftgali/shared/ui-config";
+import { foundingRemaining } from "@/lib/founding";
 import { currentUser } from "@/lib/auth";
 import { CITIES, DEFAULT_CITY } from "@craftgali/shared/cities";
 import { StudioForm } from "./StudioForm";
@@ -28,7 +29,7 @@ export default async function BecomeSellerPage() {
         <p className="cg-eyebrow cg-eyebrow--accent">Open your studio</p>
         <h1 className="cg-doc__title">Your shop, on your street, with your name on it</h1>
         <p className="cg-lede cg-doc__lede">
-          {FOUNDING.remaining.toLocaleString("en-IN")} Tier-1 founding places are still
+          {(await foundingRemaining()).toLocaleString("en-IN")} Tier-1 founding places are still
           open — {FOUNDING.perks}
         </p>
       </header>

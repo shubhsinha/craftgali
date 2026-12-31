@@ -37,3 +37,10 @@ export async function markReadAction(threadId: string) {
   }
   revalidatePath("/messages");
 }
+
+/** A one-minute ticket for the chat socket; null when signed out. */
+export async function chatTicketAction(): Promise<string | null> {
+  if (!(await currentUser())) return null;
+  const { ticket } = await api<{ ticket: string }>("/ws/ticket", { method: "POST" });
+  return ticket;
+}

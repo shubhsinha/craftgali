@@ -378,3 +378,6 @@
 }
 
 .cg-feed__more { display: flex; justify-content: center; margin-top: 8px; }
+
+/* F-08 price tags above the slider. */
+.cg-rail__tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }

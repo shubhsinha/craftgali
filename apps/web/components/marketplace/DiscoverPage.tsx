@@ -8,9 +8,10 @@ import {
   HANDOVER_FILTERS,
   MEDIUMS,
   PRICE_BAND,
+  PRICE_TAGS,
   SORTS,
-} from "@craftgali/shared/sample-data";
-import type { DiscoverStream, Handover, Piece } from "@craftgali/shared/types";
+} from "@craftgali/shared/ui-config";
+import type { DiscoverStream, Handover, Piece, TabCounts } from "@craftgali/shared/types";
 import { PieceCard, rupees } from "./PieceCard";
 import { SafetyCard } from "./SafetyCard";
 
@@ -22,24 +23,31 @@ export function DiscoverPage({
   stream,
   q,
   pieces: catalogue,
+  counts,
   place,
   saved,
   page,
   hasMore,
+  maxPrice: cap,
 }: {
   stream: DiscoverStream;
   q?: string;
-  /** Real listings and the seeded comps, already measured from the buyer. */
+  /** Real listings, already measured from the buyer. */
   pieces: Piece[];
+  /** Live pieces per tab within the radius, counted by the API. */
+  counts: TabCounts;
   place: { city: string; radiusKm: number };
   /** Ids this viewer has saved. Empty for a signed-out visitor. */
   saved: string[];
   page: number;
   hasMore: boolean;
+  /** F-08: the price cap the API applied, from `?max=`. */
+  maxPrice?: number;
 }) {
   const [medium, setMedium] = useState<string | null>(null);
   const [maxPrice, setMaxPrice] = useState(PRICE_BAND.max);
-  const [verifiedOnly, setVerifiedOnly] = useState(true);
+  /* Off by default: no maker can be verified yet, so on would hide every real listing. */
+  const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [hideAi, setHideAi] = useState(false);
   const [handover, setHandover] = useState<Handover[]>(["in-person"]);
   const [sort, setSort] = useState(SORTS[0]);
@@ -111,7 +119,7 @@ export function DiscoverPage({
                 aria-current={row.id === stream.id ? "page" : undefined}
               >
                 {row.label}
-                {row.count ? ` · ${row.count.toLocaleString("en-IN")}` : ""}
+                {row.streams ? ` · ${tabCount(row, counts).toLocaleString("en-IN")}` : ""}
               </Link>
             ))}
           </div>
@@ -127,6 +135,17 @@ export function DiscoverPage({
         </FacetGroup>
 
         <FacetGroup label="Price">
+          <div className="cg-rail__tags">
+            {PRICE_TAGS.map((tag) => {
+              const base = tag.stream ? `/discover/${tag.stream}` : stream.href;
+              const on = cap === tag.max && (!tag.stream || stream.id === tag.stream);
+              return (
+                <Link key={tag.label} href={on ? base : `${base}?max=${tag.max}`} className="cg-chip" aria-pressed={on}>
+                  {tag.label}
+                </Link>
+              );
+            })}
+          </div>
           <input
             type="range"
             className="cg-range"
@@ -209,6 +228,7 @@ export function DiscoverPage({
                     verifiedOnly,
                     place: nearbyOnly ? place : null,
                   })}
+              {cap ? ` · under ${rupees(cap)}` : ""}
             </p>
           </div>
           {stream.awaiting ? null : (
@@ -247,7 +267,7 @@ export function DiscoverPage({
           </div>
           {hasMore ? (
             <p className="cg-feed__more">
-              <Link href={`${stream.href}?${new URLSearchParams({ ...(q ? { q } : {}), page: String(page + 1) })}`}
+              <Link href={`${stream.href}?${new URLSearchParams({ ...(q ? { q } : {}), ...(cap ? { max: String(cap) } : {}), page: String(page + 1) })}`}
                     className="cg-btn cg-btn--outline">
                 Show more
               </Link>
@@ -353,4 +373,10 @@ function describe({
   else parts.push("everywhere in India");
   if (verifiedOnly) parts.push("Verified Makers");
   return parts.join(" · ");
+}
+
+/** A tab's count: its own when it is a special feed, else the sum of its streams. */
+function tabCount(row: DiscoverStream, counts: TabCounts) {
+  if (row.tab) return counts[row.tab];
+  return (row.streams ?? []).reduce((n, id) => n + counts[id], 0);
 }

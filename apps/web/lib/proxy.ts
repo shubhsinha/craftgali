@@ -12,7 +12,7 @@ const UUID = /^[0-9a-f-]{36}$/i;
  * kept, so Cloudflare in front of this host caches it exactly as it would
  * cache the API's own answer.
  */
-export async function proxyPicture(kind: "photos" | "media", id: string) {
+export async function proxyPicture(kind: "photos" | "media" | "community-photos" | "issue-photos", id: string) {
   if (!UUID.test(id)) return new Response("Not found", { status: 404 });
 
   const upstream = await fetch(`${internalApiOrigin()}/v1/${kind}/${id}`, {

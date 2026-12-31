@@ -39,6 +39,7 @@ export function StorefrontEditor({
   pieces,
   citySlug,
   neighbourhood,
+  pincode,
   publishedSkin,
   tagline,
   bio,
@@ -51,6 +52,7 @@ export function StorefrontEditor({
   /** The shop's stored handover location — editable here, and nowhere else. */
   citySlug: string | null;
   neighbourhood: string;
+  pincode: string | null;
   /** What the row actually says — the comp may say otherwise, and loses. */
   publishedSkin: SkinDraft;
   tagline: string;
@@ -230,7 +232,7 @@ export function StorefrontEditor({
               it writes straight through, because a wrong city is not a matter of
               taste — it is a shop nobody can find. */}
           <ShopDetailsPanel tagline={tagline} bio={bio} coverId={coverId} avatarId={avatarId} />
-          <HandoverPanel city={citySlug} neighbourhood={neighbourhood} />
+          <HandoverPanel city={citySlug} neighbourhood={neighbourhood} pincode={pincode} />
         </div>
 
         <div className="cg-editor__right">

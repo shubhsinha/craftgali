@@ -7,6 +7,7 @@ import { DEFAULT_HERITAGE, SKINS } from "@craftgali/shared/skins";
 import type { Review, ShopRating } from "@craftgali/shared/contracts";
 import type { Piece, Studio } from "@craftgali/shared/types";
 import { FollowButton } from "./FollowButton";
+import { ArtistSubscribe } from "@/components/issues/ArtistSubscribe";
 import { Shelf } from "./Shelf";
 
 /**
@@ -26,6 +27,7 @@ export function StorefrontPage({
   followers,
   following,
   viewerIsOwner,
+  community = null,
 }: {
   studio: Studio;
   live: Piece[];
@@ -35,6 +37,7 @@ export function StorefrontPage({
   followers: number;
   following: boolean;
   viewerIsOwner: boolean;
+  community?: { name: string; memberCount: number } | null;
 }) {
   const skin = SKINS[studio.skin];
   const heritage = { ...DEFAULT_HERITAGE, ...(studio.heritage ?? {}) };
@@ -101,12 +104,21 @@ export function StorefrontPage({
                 <FollowButton handle={studio.handle} following={following} count={followers} />
               </>
             )}
+            {community ? (
+              <Link href={`/community/${studio.handle}`} className="cg-btn cg-btn--outline">
+                {community.name} · {community.memberCount} {community.memberCount === 1 ? "member" : "members"}
+              </Link>
+            ) : null}
           </div>
         </div>
       </header>
 
       {studio.quote ? <p className="cg-front__quote">&ldquo;{studio.quote}&rdquo;</p> : null}
       {studio.blurb ? <p className="cg-front__blurb">{studio.blurb}</p> : null}
+      <section className="cg-front__newsletter">
+        {viewerIsOwner ? null : <ArtistSubscribe handle={studio.handle} shopName={studio.name} source="portfolio" />}
+        <Link href={`/artist/${studio.handle}/issues`} className="cg-maker__link">Past newsletter issues →</Link>
+      </section>
 
       <dl className="cg-front__stats">
         <Stat figure={live.length} label="For sale" />

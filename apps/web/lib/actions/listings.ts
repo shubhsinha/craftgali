@@ -69,7 +69,11 @@ export async function updateHandoverAction(_prev: ListingState, formData: FormDa
   try {
     result = await api<DoneResponse>("/me/storefront/handover", {
       method: "PATCH",
-      body: { city: text(formData, "city"), neighbourhood: text(formData, "neighbourhood") },
+      body: {
+        city: text(formData, "city"),
+        neighbourhood: text(formData, "neighbourhood"),
+        pincode: text(formData, "pincode"),
+      },
     });
   } catch (error) {
     return formProblem(error);

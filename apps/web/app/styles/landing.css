@@ -353,3 +353,8 @@
   .cg-spotlight { grid-template-columns: 1fr; padding: 26px; }
   .cg-spotlight__title { font-size: 27px; }
 }
+
+/* F-09: the week's artist and three of their pieces. */
+.cg-spotlight__pieces { display: flex; gap: 12px; list-style: none; padding: 0; margin: 0 0 18px; flex-wrap: wrap; }
+.cg-spotlight__pieces a { display: grid; gap: 6px; width: 120px; font-size: 0.85rem; color: inherit; text-decoration: none; }
+.cg-spotlight__pieces img { width: 120px; height: 120px; object-fit: cover; border-radius: 10px; }

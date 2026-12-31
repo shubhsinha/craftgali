@@ -11,6 +11,7 @@ import {
   popularCities,
   type City,
 } from "@craftgali/shared/cities";
+import { lookupPincodeAction } from "@/lib/actions/place";
 import { PinIcon } from "./icons";
 
 /**
@@ -29,11 +30,14 @@ export function CityPicker({
   city,
   radiusKm,
   precise,
+  pincode,
   variant = "chip",
 }: {
   city: City;
   radiusKm: number;
   precise: boolean;
+  /** The pincode the buyer searched by, if any. */
+  pincode?: string;
   /** "chip" sits in the app header's search bar; "hero" is the landing page's search pill. */
   variant?: "chip" | "hero";
 }) {
@@ -44,6 +48,8 @@ export function CityPicker({
   const [locating, setLocating] = useState(false);
   const [denied, setDenied] = useState<string | null>(null);
   const [mounted, setMounted] = useState(false);
+  const [looking, setLooking] = useState(false);
+  const typedPincode = /^[1-9][0-9]{5}$/.test(term.trim()) ? term.trim() : null;
 
   useEffect(() => setMounted(true), []);
 
@@ -68,17 +74,30 @@ export function CityPicker({
     );
   }, [term]);
 
-  function commit(slug: string, point?: { lat: number; lng: number }) {
+  function commit(slug: string, point?: { lat: number; lng: number }, code?: string) {
     const value: Record<string, unknown> = { c: slug, r: radius };
     if (point) {
       value.lat = Math.round(point.lat * 100) / 100;
       value.lng = Math.round(point.lng * 100) / 100;
     }
+    if (code) value.p = code;
     /* A year is long enough that nobody is asked twice, short enough that a
        shared machine forgets eventually. */
     document.cookie = `cg_place=${encodeURIComponent(JSON.stringify(value))}; path=/; max-age=${60 * 60 * 24 * 365}; samesite=lax`;
     setOpen(false);
     router.refresh();
+  }
+
+  async function usePincode(code: string) {
+    setLooking(true);
+    setDenied(null);
+    const found = await lookupPincodeAction(code);
+    setLooking(false);
+    if ("error" in found) {
+      setDenied(found.error);
+      return;
+    }
+    commit(found.citySlug, { lat: found.lat, lng: found.lng }, found.pincode);
   }
 
   function detect() {
@@ -109,13 +128,13 @@ export function CityPicker({
         <button type="button" className="cg-hero__place" onClick={() => setOpen(true)}>
           <PinIcon size={15} />
           <span>
-            {city.name} · {radiusKm} km
+            {pincode ?? city.name} · {radiusKm} km
           </span>
         </button>
       ) : (
         <button type="button" className="cg-place" onClick={() => setOpen(true)}>
           <PinIcon size={13} />
-          <span className="cg-place__city">{city.name}</span>
+          <span className="cg-place__city">{pincode ?? city.name}</span>
           <span className="cg-place__radius">{radiusKm} km</span>
         </button>
       )}
@@ -156,7 +175,7 @@ export function CityPicker({
                   autoFocus
                   value={term}
                   onChange={(e) => setTerm(e.target.value)}
-                  placeholder="Search for your city…"
+                  placeholder="Search for your city, or type a pincode…"
                 />
               </label>
 
@@ -190,7 +209,16 @@ export function CityPicker({
             </div>
 
             <div className="cg-sheet__body">
-              {matches ? (
+              {typedPincode ? (
+                <button
+                  type="button"
+                  className="cg-btn cg-btn--solid cg-btn--block"
+                  onClick={() => usePincode(typedPincode)}
+                  disabled={looking}
+                >
+                  {looking ? "Finding it…" : `Shop near pincode ${typedPincode}`}
+                </button>
+              ) : matches ? (
                 matches.length ? (
                   <ul className="cg-sheet__list">
                     {matches.map((c) => (

@@ -7,7 +7,7 @@ import type { SessionUser } from "@/lib/auth";
  * The right-hand end of the app header. A visitor gets a way in; a signed-in
  * buyer gets their own rows, and a seller's "My studio" points at their shop.
  */
-export function AccountMenu({ user, unread = 0 }: { user: SessionUser | null; unread?: number }) {
+export function AccountMenu({ user, unread = 0, alerts = 0 }: { user: SessionUser | null; unread?: number; alerts?: number }) {
   if (!user) {
     return (
       <div className="cg-appbar__actions">
@@ -29,6 +29,10 @@ export function AccountMenu({ user, unread = 0 }: { user: SessionUser | null; un
       <Link href="/messages" className="cg-appbar__link cg-hide-md">
         Messages
         {unread ? <span className="cg-unread">{unread}</span> : null}
+      </Link>
+      <Link href="/notifications" className="cg-appbar__link cg-hide-md">
+        Alerts
+        {alerts ? <span className="cg-unread">{alerts}</span> : null}
       </Link>
 
       <Link

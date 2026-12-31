@@ -138,7 +138,7 @@ function Row({
           {LABEL[piece.status] ?? piece.status}
         </span>
 
-        <PieceRowActions id={piece.id} status={piece.status} askingInr={piece.priceInr} />
+        <PieceRowActions id={piece.id} status={piece.status} askingInr={piece.priceInr} auction={piece.auction} />
       </div>
     </li>
   );

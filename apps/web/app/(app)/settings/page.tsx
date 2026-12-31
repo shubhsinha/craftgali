@@ -3,6 +3,7 @@ import Link from "next/link";
 import { PasswordPanel } from "@/components/auth/PasswordPanel";
 import { signOutAction, signOutEverywhereAction } from "@/lib/actions/auth";
 import { requireUser } from "@/lib/guard";
+import { VerifyEmailButton } from "@/components/community/VerifyEmailButton";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -20,7 +21,10 @@ export default async function SettingsPage() {
         </div>
         <div>
           <dt>Email</dt>
-          <dd>{user.email}</dd>
+          <dd>
+            {user.email}
+            {user.emailVerified ? <span className="cg-muted"> · confirmed</span> : <VerifyEmailButton />}
+          </dd>
         </div>
         <div>
           <dt>City</dt>
@@ -38,6 +42,12 @@ export default async function SettingsPage() {
             ) : (
               <Link href="/become-seller">Open one — free for five pieces</Link>
             )}
+          </dd>
+        </div>
+        <div>
+          <dt>Purchases</dt>
+          <dd>
+            <Link href="/purchases">Pieces bought here — sell one on in Pre-Loved</Link>
           </dd>
         </div>
       </dl>
