@@ -30,17 +30,31 @@ browser ── craftgali.com        Cloudflare Worker: Next.js 15 SSR via OpenNe
   header. Server actions are thin: they forward the form to the API and turn
   the answer into the sentence beside the field.
 - **apps/api** owns the schema, the migrations, every rule, every query, the
-  rate limiter, mail, pictures and the chat stream. It is stateless apart
+  rate limiter, mail, pictures and the chat socket. It is stateless apart
   from one Postgres LISTEN session per replica for chat.
 - **packages/shared** is what both import: the types, the wire contract
   (`contracts.ts`), the city table, skins, handle rules, plan limits and the
-  seeded design content. No I/O, no dependencies.
+  interface configuration (`ui-config.ts`). No I/O, no dependencies. Every
+  piece, shop and figure a page shows comes from the database.
 
 Every page is still server-rendered on demand, now in whichever Cloudflare
 location is nearest the visitor. The browser touches the API directly for
 exactly two things: pictures (`/v1/photos`, `/v1/media`, which 301 to the
-bucket) and the chat stream (`/v1/threads/:id/stream`). Everything else goes
-through the web server.
+bucket) and the chat WebSocket (`/v1/ws`). Everything else goes through the
+web server.
+
+## Live chat
+
+One WebSocket per signed-in browser, straight to the API (`apps/api/src/
+routes/socket.ts` documents the frames). A browser cannot put a header on a
+WebSocket, so the page first asks the web server for a ticket — a 60-second
+token typed `ws`, minted with the user's session (`POST /v1/ws/ticket`) — and
+connects with `?ticket=`. The upgrade also checks `Origin` against
+`WEB_ORIGIN`. A typed token is refused as a session, so a leaked ticket is
+worth one minute of chat and nothing else. Sending works over the socket or
+over `POST /v1/threads/:id/messages`; both go through the same checks, and a
+Postgres trigger NOTIFYs every replica, which pushes the row to each socket
+subscribed to that thread.
 
 For a visitor with no session, the web server reads the catalogue from
 `/v1/public/*` — the same answers, from a prefix where the API never reads a
@@ -59,7 +73,7 @@ session or a role change takes effect at once.
 The cookie is set on the shared parent domain (`COOKIE_DOMAIN=.craftgali.com`)
 so the browser also sends it to the API — which honours it **on GET only**.
 A write with only a cookie is refused. That is the whole CSRF story: the
-cookie can open a stream and fetch a picture, and nothing else. Writes only
+cookie can fetch a picture, and nothing else. Writes only
 ever arrive with a header, which a hostile page cannot set.
 
 The web app's edge middleware verifies the token's signature with the same
@@ -67,8 +81,8 @@ The web app's edge middleware verifies the token's signature with the same
 round-trip; the API remains the authority on whether the session is live.
 
 If the two hosts cannot share a domain, leave `COOKIE_DOMAIN` unset: the
-web server then proxies the stream and the pictures through its own
-`/api/*` routes with the bearer header. Slower, but it works anywhere.
+web server then proxies the pictures through its own `/api/*` routes with the
+bearer header. Chat does not need the cookie: it uses the ticket.
 
 ## Bottlenecks, in the order they bite
 
@@ -115,3 +129,15 @@ Before and after each step, run k6 or autocannon against `/discover`,
 `/v1/feed`, `/v1/storefronts/anaya/page` on the API host, from a machine in
 India. Record p50/p95 TTFB and requests-per-second at the point errors
 begin. Without those numbers every claim here is a guess.
+
+
+## Background sweep
+
+Every API replica runs one timer a minute (`apps/api/src/server.ts`). Each job claims its rows in the same statement that changes them (`FOR UPDATE SKIP LOCKED` or a conditional `UPDATE … RETURNING`), so running several replicas never sends twice:
+
+- settle auctions that have ended;
+- draft each `NEWSLETTER_CITIES` city's weekly edition, and send approved editions that are due;
+- send artist newsletter issues that are due (skipping paused shops and suspended artists);
+- remind artists whose community has been quiet for 30 days (once).
+
+Staff are users with `users.staff = true`, set by hand. They see `/staff/newsletter`, `/staff/issues` and `/staff/reports`.

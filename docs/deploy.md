@@ -27,7 +27,9 @@ app calls it, not the other way round.
 | `AUTH_SECRET` | yes | **Same value on both apps.** `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
 | `WEB_ORIGIN` | yes | `https://craftgali.com`. Comma-separate several. Allowed through CORS with credentials; the first builds reset links. |
 | `INTERNAL_API_KEY` | yes in production | **Same value on both apps.** Lets the web server state the end user's IP for rate limiting. |
-| `RESEND_API_KEY`, `MAIL_FROM` | for reset | Without them, reset links go to the container log. |
+| `RESEND_API_KEY`, `MAIL_FROM` | for any mail | Without them, every email (resets, newsletters, confirmations) goes to the container log and nothing is sent. Set SPF, DKIM and DMARC for the `MAIL_FROM` domain before the first newsletter. |
+| `MAIL_WEBHOOK_SECRET` | for newsletter stats | Point the provider's webhook at `/v1/webhooks/mail/<secret>` so deliveries, bounces and spam complaints are counted (complaints can pause an artist's sending). |
+| `NEWSLETTER_CITIES` | no | Comma-separated city slugs (e.g. `pune,nashik`). The API drafts each one's weekly edition by itself; editors still approve every send at `/staff/newsletter`. |
 | `R2_BUCKET`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | yes in production | Cloudflare R2 for photographs. All four or none; none stores pictures in Postgres. Token needs Object Read & Write on the one bucket. |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | recommended | Rate limiting in Redis. Unset, every attempt is a row in `auth_attempts`. If Redis is unreachable the limiter falls back to Postgres rather than letting attempts through. |
 | `MEDIA_PUBLIC_URL` | recommended | The bucket's custom domain, `https://media.craftgali.com`. Picture URLs then 301 there and the API never carries image bytes. |
@@ -47,8 +49,8 @@ variable read by the deploy workflow, not a Worker setting.
 | Variable | Required | Notes |
 |---|---|---|
 | `API_URL` | yes | Where **this server** reaches the API. On Workers this must be the public `https://api.craftgali.com` — a Worker cannot reach a Coolify-internal hostname. In a container, the internal hostname is fine. |
-| `NEXT_PUBLIC_API_URL` | recommended | Where the **browser** reaches the API: `https://api.craftgali.com`. **Build argument**, not a secret. Unset, pictures and the chat stream go through the web server's proxy routes. |
-| `COOKIE_DOMAIN` | recommended | `.craftgali.com`. Lets the session cookie reach the API so the chat stream opens directly. Unset, the stream is proxied. |
+| `NEXT_PUBLIC_API_URL` | recommended | Where the **browser** reaches the API: `https://api.craftgali.com`. **Build argument**, not a secret. Unset, pictures go through the web server's proxy routes and **live chat is off** (the browser must reach the API's WebSocket). |
+| `COOKIE_DOMAIN` | optional | `.craftgali.com`. Lets the session cookie reach the API so pictures load directly. Unset, they are proxied. Chat does not use it. |
 | `AUTH_SECRET` | yes | Same as the API's. |
 | `SITE_ORIGIN` | yes | `https://craftgali.com`. Drives the cookie's `Secure` flag. |
 | `INTERNAL_API_KEY` | yes in production | Same as the API's. |
@@ -100,9 +102,9 @@ Deploy from CI.
 
 **Limits worth knowing.** A request body on Workers is capped at 100 MB on
 Free and Pro plans; the largest the app sends is a listing with six 4 MB
-photographs. The chat stream proxy route holds a Worker request open for
-the life of the tab; with `COOKIE_DOMAIN` and `NEXT_PUBLIC_API_URL` set, the
-browser opens the stream against the API directly and this route is unused.
+photographs. Chat never passes through a Worker: the browser opens its
+WebSocket against the API directly. If the API sits behind Cloudflare, leave
+WebSockets enabled for that zone (they are on by default).
 
 ## Migrations
 
@@ -142,11 +144,10 @@ on the web app. Host names only, no scheme.
 
 ## If the chat shows "Reconnecting…" forever
 
-The browser could not open the stream. Check, in order: `NEXT_PUBLIC_API_URL`
-was set **at build time**; `COOKIE_DOMAIN` is the shared parent domain;
-`WEB_ORIGIN` on the API lists the web app's exact origin (scheme included).
-Unset the first two and the stream falls back to the web server's proxy,
-which needs none of that.
+The browser could not open the chat socket. Check, in order:
+`NEXT_PUBLIC_API_URL` was set **at build time**; `WEB_ORIGIN` on the API lists
+the web app's exact origin, scheme included (a wrong one is refused with 403);
+any proxy in front of the API passes WebSocket upgrades on `/v1/ws`.
 
 ## Known limits
 
