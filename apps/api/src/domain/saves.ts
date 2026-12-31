@@ -1,7 +1,6 @@
 import { query, queryOne } from "../db";
-import { cityBySlug, distanceKm } from "@craftgali/shared/cities";
 import type { Piece } from "@craftgali/shared/types";
-import { SELECT_LISTING, rowToPiece, type ListingRow } from "./listings";
+import { SELECT_LISTING, piecesFrom, type ListingRow, type Point } from "./listings";
 
 /**
  * Saving a piece.
@@ -45,7 +44,7 @@ export async function saveCounts(listingIds: string[]) {
 }
 
 /** The buyer's own list, newest first. */
-export async function savedPieces(userId: string, from?: { lat: number; lng: number }) {
+export async function savedPieces(userId: string, from?: Point) {
   const rows = await query<ListingRow>(
     `${SELECT_LISTING}
        join saves sv on sv.listing_id = l.id
@@ -54,13 +53,5 @@ export async function savedPieces(userId: string, from?: { lat: number; lng: num
     [userId],
   );
 
-  const pieces: Piece[] = rows.map(rowToPiece);
-  if (!from) return pieces;
-
-  return pieces.map((piece) => {
-    const city = piece.citySlug ? cityBySlug(piece.citySlug) : null;
-    return city
-      ? { ...piece, distanceKm: Math.round(distanceKm(from, city) * 10) / 10 }
-      : piece;
-  });
+  return piecesFrom(rows, from);
 }

@@ -1,16 +1,10 @@
 import { query, queryOne } from "../db";
-import { cityBySlug, distanceKm } from "@craftgali/shared/cities";
-import { PIECES, studioFor } from "@craftgali/shared/sample-data";
-import type { Handover, Piece, Stream } from "@craftgali/shared/types";
+import { distanceKm } from "@craftgali/shared/cities";
+import type { AuctionSummary, Handover, Piece, Stream, TabCounts } from "@craftgali/shared/types";
 
 /**
- * Real listings, mapped into the same `Piece` shape the pages already render.
- *
- * The design comps in `sample-data.ts` are still the populated shop window —
- * they are what the seeded studios show. What a seller actually lists lands
- * here and is merged in beside them, so a new piece appears in the feed, on its
- * maker's storefront and on its own page without any of those pages caring
- * where it came from.
+ * Listings, mapped into the `Piece` shape the pages render. Every piece a
+ * buyer sees is a row here.
  */
 
 export interface ListingRow {
@@ -37,7 +31,13 @@ export interface ListingRow {
   citySlug: string | null;
   neighbourhood: string;
   photoIds: string[];
+  /* The shop's point. Read for measuring, never copied onto a Piece. */
+  shopLat: number | null;
+  shopLng: number | null;
+  auction?: AuctionSummary | null;
 }
+
+export type Point = { lat: number; lng: number };
 
 export const SELECT_LISTING = `
   select l.id,
@@ -62,6 +62,14 @@ export const SELECT_LISTING = `
          s.name         as "shopName",
          s.city_slug    as "citySlug",
          s.pickup_neighborhood as "neighbourhood",
+         s.lat          as "shopLat",
+         s.lng          as "shopLng",
+         (select json_build_object(
+                   'id', a.id, 'endsAt', a.ends_at, 'stepInr', a.step_inr, 'bids', count(b.id),
+                   'currentInr', coalesce(max(b.amount_inr), a.start_price_inr))
+            from auctions a left join bids b on b.auction_id = a.id
+           where a.listing_id = l.id and a.status = 'live'
+           group by a.id) as auction,
          coalesce(
            (select array_agg(p.id::text order by p.position, p.created_at)
               from listing_photos p where p.listing_id = l.id),
@@ -78,8 +86,6 @@ function seedFromId(id: string) {
 }
 
 export function rowToPiece(row: ListingRow): Piece {
-  const studio = studioFor(row.handle);
-
   return {
     id: row.id,
     slug: row.slug,
@@ -98,12 +104,13 @@ export function rowToPiece(row: ListingRow): Piece {
     stream: row.stream,
     studio: { name: row.shopName, handle: row.handle },
     negotiable: row.negotiable,
-    /* Verification is a property of the studio, not of the piece. A shop that
-       has not done the 20-second check does not get the badge on its work. */
-    verifiedMaker: studio?.verifiedMaker ?? false,
+    /* Verification is a property of the studio, and no verification flow
+       exists yet, so no piece carries the badge. */
+    verifiedMaker: false,
     aiAssisted: row.aiAssisted,
     handover: row.handover,
     citySlug: row.citySlug ?? undefined,
+    auction: row.auction ?? undefined,
     detail: {
       story: row.story ? row.story.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean) : [],
       hours: row.hours ?? undefined,
@@ -115,14 +122,45 @@ export function rowToPiece(row: ListingRow): Piece {
   };
 }
 
-/** How many real listings a feed request fetches. Comp pieces ride behind. */
+/** Rows to pieces, each measured from the buyer when a point is given. */
+export function piecesFrom(rows: ListingRow[], from?: Point): Piece[] {
+  return rows.map((row) => {
+    const piece = rowToPiece(row);
+    if (!from || row.shopLat === null || row.shopLng === null) return piece;
+    const km = distanceKm(from, { lat: row.shopLat, lng: row.shopLng });
+    return { ...piece, distanceKm: Math.round(km * 10) / 10 };
+  });
+}
+
+/* Great-circle km from a bound point ($lat, $lng) to the shop, in SQL. */
+function distanceSql(lat: string, lng: string) {
+  return `(6371 * 2 * asin(sqrt(
+            power(sin(radians(s.lat - ${lat}) / 2), 2)
+          + cos(radians(${lat})) * cos(radians(s.lat)) * power(sin(radians(s.lng - ${lng}) / 2), 2))))`;
+}
+
+/* A piece is out of the shop feeds while it is up for auction, and for a week
+   after it was won while the shop and the winner settle the handover. */
+const AUCTION_HOLD = `not exists (select 1 from auctions a where a.listing_id = l.id
+  and (a.status = 'live' or (a.status = 'ended' and a.winner_id is not null and a.ends_at > now() - interval '7 days')))`;
+const IN_AUCTION = `exists (select 1 from auctions a where a.listing_id = l.id and a.status = 'live' and a.ends_at > now())`;
+
+/* Saves in the last 30 days: what makes a piece Featured. */
+const RECENT_SAVES = `(select count(*) from saves v where v.listing_id = l.id and v.created_at > now() - interval '30 days')`;
+
+/** How many listings a feed request fetches. */
 export const FEED_PAGE = 48;
 
 export interface FeedQuery {
   stream?: Stream;
-  /** Only shops in these cities — the buyer's radius resolved to city slugs. */
-  cities?: string[];
+  /** A special tab. Featured: live pieces saved in the last 30 days, most-saved
+      first. Auctions: pieces up for auction, ending soonest first. */
+  tab?: "featured" | "auctions";
+  /** Only shops within `radiusKm` of this point. */
+  near?: { point: Point; radiusKm: number };
   q?: string;
+  /** F-08 Under-X: only pieces priced at or under this many rupees. */
+  maxPrice?: number;
   page?: number;
 }
 
@@ -140,59 +178,79 @@ export async function feedPage(opts: FeedQuery = {}): Promise<{ pieces: Piece[];
   const params: unknown[] = [];
 
   if (opts.stream) { params.push(opts.stream); where.push(`l.stream = $${params.length}`); }
-  if (opts.cities?.length) { params.push(opts.cities); where.push(`s.city_slug = any($${params.length}::text[])`); }
+  if (opts.near) {
+    params.push(opts.near.point.lat, opts.near.point.lng, opts.near.radiusKm);
+    const n = params.length;
+    where.push(`${distanceSql(`$${n - 2}`, `$${n - 1}`)} <= $${n}`);
+  }
   if (opts.q?.trim()) {
     params.push(`%${opts.q.trim()}%`);
     where.push(`(l.title ilike $${params.length} or l.medium ilike $${params.length} or s.name ilike $${params.length})`);
+  }
+  if (opts.maxPrice) { params.push(opts.maxPrice); where.push(`l.price_inr <= $${params.length}`); }
+  let order = "l.created_at desc";
+  if (opts.tab === "auctions") {
+    where.push("l.status = 'live'", IN_AUCTION);
+    order = "(select a.ends_at from auctions a where a.listing_id = l.id and a.status = 'live') asc";
+  } else {
+    where.push(AUCTION_HOLD);
+  }
+  if (opts.tab === "featured") {
+    where.push("l.status = 'live'", `${RECENT_SAVES} > 0`);
+    order = `${RECENT_SAVES} desc, l.created_at desc`;
   }
 
   params.push(FEED_PAGE + 1, page * FEED_PAGE);
   const rows = await query<ListingRow>(
     `${SELECT_LISTING} where ${where.join(" and ")}
-      order by l.created_at desc
+      order by ${order}
       limit $${params.length - 1} offset $${params.length}`,
     params,
   );
 
   return {
-    pieces: rows.slice(0, FEED_PAGE).map(rowToPiece),
+    pieces: piecesFrom(rows.slice(0, FEED_PAGE), opts.near?.point),
     hasMore: rows.length > FEED_PAGE,
   };
 }
 
-/** Everything a buyer may see: live and sold, never drafts or archived. */
-export async function livePieces(): Promise<Piece[]> {
+/** Live pieces per tab inside the buyer's radius, for the tab counts. */
+export async function tabCounts(point: Point, radiusKm: number): Promise<TabCounts> {
+  const row = await queryOne<Pick<TabCounts, "art" | "decor" | "featured" | "auctions">>(
+    `select count(*) filter (where l.stream = 'art' and ${AUCTION_HOLD})::int   as art,
+            count(*) filter (where l.stream = 'decor' and ${AUCTION_HOLD})::int as decor,
+            count(*) filter (where ${RECENT_SAVES} > 0 and ${AUCTION_HOLD})::int as featured,
+            count(*) filter (where ${IN_AUCTION})::int as auctions
+       from listings l join storefronts s on s.id = l.storefront_id
+      where l.status = 'live' and s.status = 'active' and ${distanceSql("$1", "$2")} <= $3`,
+    [point.lat, point.lng, radiusKm],
+  );
+  return {
+    art: row?.art ?? 0,
+    decor: row?.decor ?? 0,
+    featured: row?.featured ?? 0,
+    "pre-loved": 0,
+    auctions: row?.auctions ?? 0,
+  };
+}
+
+/** A shop's other live pieces, newest first, for "More from" on a listing. */
+export async function moreFromShop(handle: string, exceptId: string, from?: Point, limit = 6): Promise<Piece[]> {
   const rows = await query<ListingRow>(
-    `${SELECT_LISTING} where l.status in ('live','sold') and s.status = 'active'
-      order by l.created_at desc`,
+    `${SELECT_LISTING} where s.handle = $1 and l.id <> $2 and l.status = 'live'
+      order by l.created_at desc limit $3`,
+    [handle, exceptId, limit],
   );
-  return rows.map(rowToPiece);
+  return piecesFrom(rows, from);
 }
 
-/**
- * The feed: real listings first, then the seeded comp content behind them.
- *
- * A comp piece carries no city of its own — it belongs to a studio, and the
- * studio is what has an address. Stamping it here is what keeps the design
- * content inside a distance search rather than silently absent from every one.
- */
-export async function catalogue(): Promise<Piece[]> {
-  const comps = PIECES.map((piece) =>
-    piece.citySlug
-      ? piece
-      : { ...piece, citySlug: studioFor(piece.studio.handle)?.citySlug },
-  );
-
-  return [...(await livePieces()), ...comps];
-}
-
-export async function pieceBySlugOrId(idOrSlug: string): Promise<Piece | null> {
+export async function pieceBySlugOrId(idOrSlug: string, from?: Point): Promise<Piece | null> {
   const byId = /^[0-9a-f-]{36}$/i.test(idOrSlug);
   const row = await queryOne<ListingRow>(
     `${SELECT_LISTING} where ${byId ? "l.id = $1" : "l.slug = $1"} and l.status in ('live','sold') limit 1`,
     [idOrSlug],
   );
-  return row ? rowToPiece(row) : null;
+  return row ? piecesFrom([row], from)[0] : null;
 }
 
 /** One shop's shelf, for the storefront and the studio. */
@@ -227,23 +285,4 @@ export async function liveCount(handle: string) {
     [handle],
   );
   return Number(row?.n ?? 0);
-}
-
-/* ------------------------------------------------------------- distance --- */
-
-/**
- * How far each piece is from the buyer.
- *
- * A seeded comp piece carries its own `distanceKm` from the design; a real one
- * is measured city-to-city, which is the most precision a listing is allowed to
- * imply. A shop with no city set simply has no distance, and a distance filter
- * therefore excludes it rather than guessing.
- */
-export function withDistance(pieces: Piece[], from: { lat: number; lng: number }) {
-  return pieces.map((piece) => {
-    if (!piece.citySlug) return piece;
-    const city = cityBySlug(piece.citySlug);
-    if (!city) return piece;
-    return { ...piece, distanceKm: Math.round(distanceKm(from, city) * 10) / 10 };
-  });
 }

@@ -36,56 +36,56 @@ const BUYERS = [
   { email: "farhan@craftgali.dev", fullName: "Farhan Qureshi", city: "Delhi" },
 ];
 
-/* The handles match lib/sample-data.ts, so these studios open fully stocked. */
+/* Accounts and storefronts only: their shelves start empty. */
 const SELLERS = [
   {
     email: "anaya@craftgali.dev", fullName: "Anaya Deshpande", city: "Pune",
     shop: "Anaya Deshpande", handle: "anaya", area: "Baner", citySlug: "pune",
-    categories: ["Paintings & Canvas"],
+    categories: ["Art & Paintings"],
   },
   {
     email: "meera@craftgali.dev", fullName: "Meera Iyer", city: "Mumbai",
     shop: "Meera's Clay Atelier", handle: "meera", area: "Bandra West", citySlug: "mumbai",
-    categories: ["Handcrafted Objects"],
+    categories: ["Handmade Decor"],
   },
   {
     email: "nilambari@craftgali.dev", fullName: "Nilambari Collective", city: "Kutch",
     shop: "Nilambari Handloom", handle: "nilambari", area: "Bhuj", citySlug: "bhuj",
-    categories: ["Handcrafted Objects"],
+    categories: ["Handmade Decor"],
   },
   {
     email: "kumbh@craftgali.dev", fullName: "Kumbh Craft House", city: "Jaipur",
     shop: "Kumbh Craft House", handle: "kumbhcraft", area: "Amer Road", citySlug: "jaipur",
-    categories: ["Handcrafted Objects"],
+    categories: ["Handmade Decor"],
   },
   {
     email: "priya@craftgali.dev", fullName: "Priya Menon", city: "Kochi",
     shop: "Priya Atelier", handle: "priya", area: "Fort Kochi", citySlug: "kochi",
-    categories: ["Paintings & Canvas"],
+    categories: ["Art & Paintings"],
   },
   {
     email: "sunita@craftgali.dev", fullName: "Sunita Kumari", city: "Bhagalpur",
     shop: "Sunita Kumari", handle: "sunita", area: "Nathnagar", citySlug: "bhagalpur",
-    categories: ["Handcrafted Objects"],
+    categories: ["Handmade Decor"],
   },
   {
     email: "vikram@craftgali.dev", fullName: "Vikram Rao", city: "Mysuru",
     shop: "Vikram Rao", handle: "vikram", area: "Lakshmipuram", citySlug: "mysuru",
-    categories: ["Handcrafted Objects", "Pre-Loved Items"],
+    categories: ["Handmade Decor", "Pre-Loved Items"],
   },
 ];
 
-/* No sample pieces behind these handles — they land on the first-run screen. */
+/* More empty shops, for the first-run screen. */
 const NEW_SELLERS = [
   {
     email: "demo@craftgali.dev", fullName: "Demo Buyer", city: "Mumbai",
     shop: "Demo Clay Works", handle: "demoworks", area: "Bandra West", citySlug: "mumbai",
-    categories: ["Handcrafted Objects"],
+    categories: ["Handmade Decor"],
   },
   {
     email: "newseller@craftgali.dev", fullName: "Ishaan Verma", city: "Bhopal",
     shop: "Verma Woodworks", handle: "vermawood", area: "Shahpura", citySlug: "bhopal",
-    categories: ["Handcrafted Objects"],
+    categories: ["Handmade Decor"],
   },
 ];
 

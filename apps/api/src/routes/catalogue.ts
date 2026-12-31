@@ -1,3 +1,4 @@
+import { cityBySlug } from "@craftgali/shared/cities";
 import { Hono } from "hono";
 import type {
   FeedResponse,
@@ -6,16 +7,21 @@ import type {
   SaveToggleResponse,
   ShopRating,
   StorefrontPageResponse,
+  PincodeResponse,
+  StudiosResponse,
+  SpotlightResponse,
 } from "@craftgali/shared/contracts";
-import { cityBySlug, citiesWithin, distanceKm } from "@craftgali/shared/cities";
-import { PIECES, pieceById, shelfFor, studioFor } from "@craftgali/shared/sample-data";
-import type { Piece, Stream } from "@craftgali/shared/types";
+import type { Stream } from "@craftgali/shared/types";
 import { query, queryOne } from "../db";
+import { communityTeaser } from "../domain/community";
 import { bad, notFound, UUID } from "../errors";
 import { requireUser, viewer, type Vars } from "../auth/middleware";
 import { LIMITS, throttle } from "../ratelimit";
-import { feedPage, pieceBySlugOrId, shelfFromDb, withDistance } from "../domain/listings";
-import { resolveStudio } from "../domain/storefronts";
+import { FEED_PAGE, feedPage, moreFromShop, pieceBySlugOrId, shelfFromDb, tabCounts } from "../domain/listings";
+import { resaleCount, resaleFeed } from "../domain/resales";
+import { spotlightFor } from "../domain/spotlight";
+import { lookupPincode } from "../domain/places";
+import { listStudios, resolveStudio } from "../domain/storefronts";
 import { ratingForShop, ratingsForShops, reviewsForShop, standing } from "../domain/reviews";
 import { isSaved, saveCounts, savedIds } from "../domain/saves";
 import { followerCount, isFollowing } from "../domain/follows";
@@ -40,59 +46,61 @@ catalogue.get("/feed", async (c) => {
   const stream = STREAMS.includes(streamRaw as Stream) ? (streamRaw as Stream) : undefined;
   const page = Math.max(0, Number(c.req.query("page") ?? 0) || 0);
   const q = c.req.query("q") ?? undefined;
+  /* F-08 Under-X: a price cap in rupees; anything else is no cap. */
+  const cap = Number(c.req.query("maxPrice"));
+  const maxPrice = Number.isInteger(cap) && cap > 0 ? cap : undefined;
 
-  /* Real listings come one page at a time, already narrowed to the buyer's
-     radius by Postgres. The seeded comp pieces ride behind page one. */
-  const feed = await feedPage({ stream, cities: citiesWithin(point, radiusKm), q, page });
-  const comps = page === 0
-    ? PIECES.filter((p) => !stream || p.stream === stream)
-        .map((p) => (p.citySlug ? p : { ...p, citySlug: studioFor(p.studio.handle)?.citySlug }))
-    : [];
-  const pieces = withDistance([...feed.pieces, ...comps], point);
+  /* One page at a time, already narrowed to the buyer's radius by Postgres.
+     Pre-Loved pieces are resales, a table of their own. */
+  const tabRaw = c.req.query("tab");
+  const near = { point, radiusKm };
+  const [feed, listed, preLoved] = await Promise.all([
+    tabRaw === "pre-loved"
+      ? resaleFeed({ near, q, maxPrice, page, size: FEED_PAGE })
+      : feedPage({ stream, tab: tabRaw === "featured" || tabRaw === "auctions" ? tabRaw : undefined, near, q, maxPrice, page }),
+    tabCounts(point, radiusKm),
+    resaleCount(point, radiusKm),
+  ]);
+  const counts = { ...listed, "pre-loved": preLoved };
+  const pieces = feed.pieces;
 
   const user = viewer(c);
-  const saved = await savedIds(
-    user?.id ?? null,
-    pieces.filter((piece) => piece.photoIds).map((piece) => piece.id),
-  );
+  const saved = await savedIds(user?.id ?? null, pieces.map((piece) => piece.id));
 
-  return c.json<FeedResponse>({ pieces, hasMore: feed.hasMore, saved: [...saved] });
+  return c.json<FeedResponse>({ pieces, hasMore: feed.hasMore, saved: [...saved], counts });
 });
 
 /* --------------------------------------------------------------- listing --- */
 
 catalogue.get("/listings/:id/page", async (c) => {
   const id = c.req.param("id");
-  const piece: Piece | null = (await pieceBySlugOrId(id)) ?? pieceById(id) ?? null;
+  const { point } = placeFrom(c);
+  const piece = await pieceBySlugOrId(id, point);
   if (!piece) throw notFound("That piece no longer exists.");
 
-  const { point } = placeFrom(c);
-  const city = piece.citySlug ? cityBySlug(piece.citySlug) : null;
-  const measured = city
-    ? { ...piece, distanceKm: Math.round(distanceKm(point, city) * 10) / 10 }
-    : piece;
-
-  /* A real listing has a row to key saves and reviews on; a comp piece does
-     not, so those controls are absent there rather than broken. */
-  const real = Boolean(piece.photoIds);
   const user = viewer(c);
 
-  const [rating, reviews, review, saved, counts] = await Promise.all([
+  const [rating, reviews, review, saved, counts, studio, more, community] = await Promise.all([
     ratingForShop(piece.studio.handle),
     reviewsForShop(piece.studio.handle, 6),
-    real && user ? standing(user.id, piece.id) : Promise.resolve(undefined),
-    real && user ? isSaved(user.id, piece.id) : Promise.resolve(false),
-    real ? saveCounts([piece.id]) : Promise.resolve(new Map<string, number>()),
+    user ? standing(user.id, piece.id) : Promise.resolve(undefined),
+    user ? isSaved(user.id, piece.id) : Promise.resolve(false),
+    saveCounts([piece.id]),
+    resolveStudio(piece.studio.handle),
+    moreFromShop(piece.studio.handle, piece.id, point),
+    communityTeaser(piece.studio.handle),
   ]);
 
   return c.json<ListingPageResponse>({
-    piece: measured,
+    piece,
     rating,
     reviews,
     standing: review,
     saved,
     saveCount: counts.get(piece.id) ?? 0,
-    savable: real,
+    studio,
+    more,
+    community,
   });
 });
 
@@ -119,13 +127,24 @@ catalogue.post("/listings/:id/save", async (c) => {
   return c.json<SaveToggleResponse>({ saved: !removed });
 });
 
-/* ------------------------------------------------------------ storefront --- */
+/* ---------------------------------------------------------------- places --- */
 
-/** The maker's own listings first, the comp shelf behind — deduplicated by slug. */
-function merge(own: Piece[], comp: Piece[]) {
-  const seen = new Set(own.map((p) => p.slug));
-  return [...own, ...comp.filter((p) => !seen.has(p.slug))];
-}
+catalogue.get("/places/pincode/:code", (c) => {
+  const place = lookupPincode(c.req.param("code"));
+  if (!place) throw notFound("We don't know that pincode.");
+  return c.json<PincodeResponse>(place);
+});
+
+/* ------------------------------------------------------------- spotlight --- */
+
+/** F-09 Local Artist of the Week for a city; null when no shop qualifies. */
+catalogue.get("/spotlight", async (c) => {
+  const city = cityBySlug(c.req.query("city") ?? "");
+  if (!city) throw notFound("We don't know that city.");
+  return c.json<SpotlightResponse>({ spotlight: await spotlightFor(city.slug) });
+});
+
+/* ------------------------------------------------------------ storefront --- */
 
 catalogue.get("/storefronts/:handle/page", async (c) => {
   const handle = c.req.param("handle");
@@ -133,24 +152,25 @@ catalogue.get("/storefronts/:handle/page", async (c) => {
   if (!studio) throw notFound("That shop doesn't exist.");
 
   const user = viewer(c);
-  const [own, rating, reviews, followers, following] = await Promise.all([
+  const [own, rating, reviews, followers, following, community] = await Promise.all([
     shelfFromDb(handle),
     ratingForShop(handle),
     reviewsForShop(handle),
-    studio.id ? followerCount(studio.id) : Promise.resolve(0),
-    studio.id ? isFollowing(user?.id ?? null, studio.id) : Promise.resolve(false),
+    followerCount(studio.id),
+    isFollowing(user?.id ?? null, studio.id),
+    communityTeaser(handle),
   ]);
-  const comp = shelfFor(handle);
 
   return c.json<StorefrontPageResponse>({
     studio,
-    live: merge(own.live, comp.live),
-    sold: merge(own.sold, comp.sold),
+    live: own.live,
+    sold: own.sold,
     rating,
     reviews,
     followers,
     following,
     viewerIsOwner: Boolean(user?.handle && user.handle === studio.handle),
+    community,
   });
 });
 
@@ -175,6 +195,13 @@ catalogue.post("/storefronts/:handle/follow", async (c) => {
   }
 
   return c.json<FollowToggleResponse>({ following: !removed });
+});
+
+/** The studios directory: real shops only, with counted figures. */
+catalogue.get("/storefronts", async (c) => {
+  const { studios, total } = await listStudios();
+  const ratings = await ratingsForShops(studios.map((studio) => studio.handle));
+  return c.json<StudiosResponse>({ studios, total, ratings: Object.fromEntries(ratings) });
 });
 
 /** Ratings for several shops at once — the studios directory. */

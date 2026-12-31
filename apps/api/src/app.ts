@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import { createNodeWebSocket } from "@hono/node-ws";
 import { HTTPException } from "hono/http-exception";
 import { env } from "./env";
 import { ApiError } from "./errors";
@@ -9,18 +10,47 @@ import { catalogue } from "./routes/catalogue";
 import { studio } from "./routes/studio";
 import { threads } from "./routes/threads";
 import { media } from "./routes/media";
+import { chatSocket } from "./routes/socket";
+import { resalePages, resales } from "./routes/resales";
+import { auctions } from "./routes/auctions";
+import { newsletter } from "./routes/newsletter";
+import { community } from "./routes/community";
+import { issues } from "./routes/issues";
+import { userForTicket } from "./auth/session";
 
 export const app = new Hono<{ Variables: Vars }>();
 
 app.get("/health", (c) => c.json({ ok: true }));
 
 /**
+ * The chat socket. Registered ahead of the /v1 middleware: an upgrade is not a
+ * JSON answer and must not be given cache headers. The page proves who it is
+ * with a one-minute ticket (POST /v1/ws/ticket), and the Origin must be one of
+ * the web app's, so another site cannot open a socket in a visitor's name.
+ * server.ts calls `injectWebSocket` on the HTTP server.
+ */
+export const { injectWebSocket, upgradeWebSocket } = createNodeWebSocket({ app });
+
+app.get(
+  "/v1/ws",
+  async (c, next) => {
+    const origin = c.req.header("origin") ?? "";
+    if (!env.webOrigins.includes(origin.replace(/\/$/, ""))) return c.json({ error: "Origin not allowed." }, 403);
+    const user = await userForTicket(c.req.query("ticket") ?? "");
+    if (!user) return c.json({ error: "Sign in again." }, 401);
+    c.set("user", { id: user.id } as Vars["user"]);
+    await next();
+  },
+  upgradeWebSocket((c) => chatSocket(c.get("user")!.id)),
+);
+
+/**
  * CORS, only for the browser's own calls. Server-to-server traffic from the
- * web app carries no Origin and needs none of this; what needs it is the chat
- * stream and any picture a page loads straight from the API. Credentials are
- * allowed so the session cookie rides along with the stream — and only GET
- * honours that cookie (see auth/middleware.ts), so a hostile page gains
- * nothing from the browser attaching it.
+ * web app carries no Origin and needs none of this; what needs it is any
+ * picture a page loads straight from the API. Credentials are allowed so the
+ * session cookie rides along — and only GET honours that cookie (see
+ * auth/middleware.ts), so a hostile page gains nothing from the browser
+ * attaching it. The chat socket checks its Origin itself.
  */
 app.use(
   "/v1/*",
@@ -47,8 +77,14 @@ app.use(
 const PUBLIC_READS = [
   /^\/v1\/public\/feed$/,
   /^\/v1\/public\/listings\/[^/]+\/page$/,
+  /^\/v1\/public\/places\/pincode\/[^/]+$/,
+  /^\/v1\/public\/storefronts$/,
   /^\/v1\/public\/storefronts\/ratings$/,
   /^\/v1\/public\/storefronts\/[^/]+\/page$/,
+  /^\/v1\/public\/resales\/[^/]+\/page$/,
+  /^\/v1\/public\/spotlight$/,
+  /^\/v1\/public\/artists\/[^/]+\/issues(\/[^/]+)?$/,
+  /^\/v1\/public\/newsletter\/archive(\/[^/]+)?$/,
 ];
 export const PUBLIC_PREFIX = "/v1/public";
 
@@ -75,10 +111,19 @@ app.use("/v1/*", async (c, next) => {
 });
 
 app.route(PUBLIC_PREFIX, catalogue);
+app.route(PUBLIC_PREFIX, resalePages);
+app.route(PUBLIC_PREFIX, issues);
+app.route(PUBLIC_PREFIX, newsletter);
 app.route("/v1", auth);
 app.route("/v1", catalogue);
 app.route("/v1", studio);
 app.route("/v1", threads);
+app.route("/v1", resales);
+app.route("/v1", auctions);
+app.route("/v1", newsletter);
+app.route("/v1", community);
+app.route("/v1", issues);
+app.route("/v1", resalePages);
 app.route("/v1", media);
 
 app.notFound((c) => c.json({ error: "Not found." }, 404));

@@ -93,7 +93,7 @@ export function suggestHandle(name: string) {
 /** What a storefront may say it makes. The form renders these; the action
     checks against them, because a hidden input is just a suggestion. */
 export const STUDIO_CATEGORIES = [
-  "Paintings & Canvas",
-  "Handcrafted Objects",
+  "Art & Paintings",
+  "Handmade Decor",
   "Pre-Loved Items",
 ];

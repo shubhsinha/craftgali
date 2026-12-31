@@ -19,7 +19,7 @@ export const media = new Hono();
 
 const IMMUTABLE = "public, max-age=31536000, immutable";
 
-function picture(table: "listing_photos" | "storefront_media") {
+function picture(table: "listing_photos" | "storefront_media" | "community_photos" | "issue_photos") {
   return async (c: Context) => {
     const id = c.req.param("id") ?? "";
     if (!UUID.test(id)) return c.text("Not found", 404);
@@ -57,3 +57,7 @@ function picture(table: "listing_photos" | "storefront_media") {
 
 media.get("/photos/:id", picture("listing_photos"));
 media.get("/media/:id", picture("storefront_media"));
+/* Post photos are members-only content, but an id is only ever shown to
+   people who may see the post, and ids are random. */
+media.get("/community-photos/:id", picture("community_photos"));
+media.get("/issue-photos/:id", picture("issue_photos"));

@@ -47,6 +47,12 @@ export function requireUser(c: Context<{ Variables: Vars }>): SessionUser {
   return user;
 }
 
+export function requireStaff(c: Context<{ Variables: Vars }>): SessionUser {
+  const user = requireUser(c);
+  if (!user.staff) throw forbidden("Staff only.");
+  return user;
+}
+
 export function requireSeller(c: Context<{ Variables: Vars }>): SessionUser & { handle: string } {
   const user = requireUser(c);
   if (!user.handle) throw forbidden("Open a storefront first.");

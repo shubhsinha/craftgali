@@ -44,6 +44,10 @@ export const env = {
 
   resendApiKey: process.env.RESEND_API_KEY ?? "",
   mailFrom: process.env.MAIL_FROM ?? "",
+  /** The secret path segment of the mail provider's webhook. Unset, the webhook is off. */
+  mailWebhookSecret: process.env.MAIL_WEBHOOK_SECRET ?? "",
+  /** Cities whose weekly newsletter edition is drafted automatically, e.g. "pune". */
+  newsletterCities: list(process.env.NEWSLETTER_CITIES),
 
   /**
    * Cloudflare R2, for picture bytes. All four or none: a bucket name with no

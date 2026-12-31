@@ -18,6 +18,7 @@ import {
 import { clear, clientIp, hit, LIMITS, retryMessage, throttle } from "../ratelimit";
 import { deliver, mailIsConfigured } from "../mail";
 import { unreadCount } from "../domain/messages";
+import { shopLocation } from "../domain/places";
 import { jsonBody, raw, str, strings } from "./_input";
 
 export const auth = new Hono<{ Variables: Vars }>();
@@ -31,8 +32,11 @@ function emailLooksValid(email: string) {
 auth.get("/me", async (c) => {
   const user = viewer(c);
   if (!user) return c.json({ error: "Not signed in." }, 401);
-  const unread = await unreadCount(user.id);
-  return c.json<MeResponse>({ user, unread });
+  const [unread, alerts] = await Promise.all([
+    unreadCount(user.id),
+    queryOne<{ n: number }>("select count(*)::int as n from notifications where user_id = $1 and read_at is null", [user.id]),
+  ]);
+  return c.json<MeResponse>({ user, unread, alerts: alerts?.n ?? 0 });
 });
 
 auth.get("/meta", (c) => c.json<MetaResponse>({ mailConfigured: mailIsConfigured() }));
@@ -196,6 +200,47 @@ auth.post("/auth/password/reset", async (c) => {
   });
 });
 
+/* ------------------------------------------------ email verification --- */
+
+/* Proves the address is the account holder's (needed to open a community).
+   Same token shape as a password reset: only the digest is stored. */
+auth.post("/me/verify-email", async (c) => {
+  const user = requireUser(c);
+  if (user.emailVerified) return c.json({ done: "Your email is already confirmed." });
+  await throttle(`verify:${user.id}`, LIMITS.resetEmail);
+
+  await query("update email_verifications set used_at = now() where user_id = $1 and used_at is null", [user.id]);
+  const { token, tokenHash } = makeResetToken();
+  await query(
+    `insert into email_verifications (user_id, token_hash, expires_at) values ($1, $2, now() + interval '2 days')`,
+    [user.id, tokenHash],
+  );
+  await deliver({
+    to: user.email,
+    subject: "Confirm your Craftgali email",
+    text: [
+      "Confirm this is your email address:",
+      `${siteOrigin()}/verify-email/${token}`,
+      "",
+      "The link works for 2 days. If you didn't ask for it, ignore this.",
+    ].join("\n"),
+  });
+  return c.json({ done: "Check your inbox for a link." }, 202);
+});
+
+auth.post("/auth/verify-email/:token", async (c) => {
+  await throttle(`verifyconfirm:ip:${clientIp(c)}`, LIMITS.resetConfirmIp);
+  const claimed = await queryOne<{ user_id: string }>(
+    `update email_verifications set used_at = now()
+      where token_hash = $1 and used_at is null and expires_at > now()
+      returning user_id`,
+    [hashResetToken(c.req.param("token"))],
+  );
+  if (!claimed) throw bad("That link has expired or has already been used. Ask for a new one.");
+  await query("update users set email_verified_at = coalesce(email_verified_at, now()) where id = $1", [claimed.user_id]);
+  return c.json({ done: "Email confirmed." });
+});
+
 /* ---------------------------------------------------- change password --- */
 
 auth.post("/auth/password/change", async (c) => {
@@ -260,14 +305,16 @@ auth.post("/storefronts", async (c) => {
   if (!categories.every((category) => STUDIO_CATEGORIES.includes(category))) {
     throw bad("Pick from the listed categories.", "categories");
   }
+  const location = shopLocation(city, str(body, "pincode"));
+  if (!location) throw bad("We don't know that pincode. Check the six digits.", "pincode");
 
   try {
     await transaction(async (run) => {
       await run(
         `insert into storefronts
-           (owner_id, name, handle, categories, pickup_neighborhood, city_slug)
-         values ($1, $2, $3, $4, $5, $6)`,
-        [user.id, name, checked.handle, categories, neighbourhood, city.slug],
+           (owner_id, name, handle, categories, pickup_neighborhood, city_slug, pincode, lat, lng)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        [user.id, name, checked.handle, categories, neighbourhood, city.slug, location.pincode, location.lat, location.lng],
       );
       await run("update users set role = 'seller', updated_at = now() where id = $1", [user.id]);
     });

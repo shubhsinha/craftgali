@@ -58,6 +58,20 @@ export interface Piece {
   detail?: PieceDetail;
   /** Cards are laid out in a masonry column; this drives the card's height. */
   aspect?: number;
+  /** Set on a Pre-Loved piece: the id is the resale's, this is the original listing's. */
+  resaleOf?: string;
+  /** Set while the piece is up for auction. */
+  auction?: AuctionSummary;
+}
+
+/** A live auction, as a card or a listing page shows it. */
+export interface AuctionSummary {
+  id: string;
+  endsAt: string;
+  stepInr: number;
+  /** The top bid, or the start price before anyone bids. */
+  currentInr: number;
+  bids: number;
 }
 
 export interface Studio {
@@ -105,7 +119,10 @@ export interface Studio {
 }
 
 /** The discovery rails. `everything` is the union; the last two are not open yet. */
-export type StreamId = "everything" | "art" | "decor" | "pre-loved" | "auctions";
+export type StreamId = "everything" | "featured" | "art" | "decor" | "pre-loved" | "auctions";
+
+/** Live pieces per discover tab within the buyer's radius. */
+export type TabCounts = Record<Stream | "featured" | "pre-loved" | "auctions", number>;
 
 export interface DiscoverStream {
   id: StreamId;
@@ -113,9 +130,10 @@ export interface DiscoverStream {
   href: string;
   /** Feed heading — "Discover" for the union, the stream's own name otherwise. */
   heading: string;
-  count?: number;
   /** Which pieces the stream draws; unset means the stream has no inventory yet. */
   streams?: Stream[];
+  /** A special feed the API answers for `?tab=` (and the key of its count). */
+  tab?: "featured" | "pre-loved" | "auctions";
   /** Shown in place of the grid while a stream is still closed. */
   awaiting?: string;
 }

@@ -1,5 +1,4 @@
-import { queryOne } from "../db";
-import { studioFor } from "@craftgali/shared/sample-data";
+import { query, queryOne } from "../db";
 import { DEFAULT_HERITAGE } from "@craftgali/shared/skins";
 import type { SkinId, SkinMode, Studio } from "@craftgali/shared/types";
 
@@ -20,6 +19,8 @@ interface StorefrontRow {
   city: string | null;
   artist: string;
   joined: number;
+  live: number;
+  sold: number;
 }
 
 const SELECT = `
@@ -38,59 +39,55 @@ const SELECT = `
          (select id from storefront_media m where m.storefront_id = s.id and m.kind = 'avatar') as "avatarId",
          u.city,
          u.full_name as artist,
-         extract(year from u.created_at)::int as joined
+         extract(year from u.created_at)::int as joined,
+         (select count(*) from listings l where l.storefront_id = s.id and l.status = 'live')::int as live,
+         (select count(*) from listings l where l.storefront_id = s.id and l.status = 'sold')::int as sold
     from storefronts s
     join users u on u.id = s.owner_id
-   where s.handle = $1 and s.status = 'active'`;
+   where s.status = 'active'`;
 
-/**
- * Resolves /artist/<handle>.
- *
- * Two sources, layered. The seeded studios carry a whole shop's worth of comp
- * content — quotes, collections, a wall — that a database row does not. But
- * those studios are also real accounts now, and what their owner *publishes*
- * (skin, tagline, cover) must win over what the design comp said. So the row
- * is always read, and its published fields are laid over the comp.
- */
-export async function resolveStudio(handle: string): Promise<(Studio & { id?: string }) | null> {
-  const seeded = studioFor(handle);
-  const row = await queryOne<StorefrontRow>(SELECT, [handle]);
-
-  if (!row) return seeded ?? null;
-
-  const published = {
-    id: row.id,
-    skin: row.skin,
-    mode: row.mode,
-    heritage: row.heritage ?? DEFAULT_HERITAGE,
-    coverId: row.coverId ?? undefined,
-    avatarId: row.avatarId ?? undefined,
-    citySlug: row.citySlug ?? undefined,
-    neighbourhood: row.pickupNeighborhood,
-    /* Words the maker typed beat words the comp invented for them. */
-    ...(row.tagline ? { quote: row.tagline } : {}),
-    ...(row.bio ? { blurb: row.bio } : {}),
-  };
-
-  if (seeded) return { ...seeded, ...published };
-
+/** A storefront row as the pages render it. Every figure is counted, none stated. */
+function rowToStudio(row: StorefrontRow): Studio & { id: string } {
   return {
-    ...published,
+    id: row.id,
     handle: row.handle,
     name: row.name,
     artist: row.artist,
     shortName: row.artist.split(" ")[0],
     city: row.city ?? row.pickupNeighborhood,
+    citySlug: row.citySlug ?? undefined,
+    neighbourhood: row.pickupNeighborhood,
     discipline: row.categories.join(" · ") || "Handmade",
+    skin: row.skin,
+    mode: row.mode,
+    heritage: row.heritage ?? DEFAULT_HERITAGE,
+    coverId: row.coverId ?? undefined,
+    avatarId: row.avatarId ?? undefined,
     seed: seedFor(row.handle),
+    /* No verification flow exists yet, so no shop can claim the badge. */
     verifiedMaker: false,
     joined: row.joined,
     place: [row.city ?? row.pickupNeighborhood, `since ${row.joined}`].filter(Boolean).join(" · "),
     quote: row.tagline ?? undefined,
     blurb: row.bio ?? undefined,
-    /* live/sold are counted from the shelf by the page; nothing is stated. */
-    stats: { live: 0, sold: 0, repliesIn: "" },
+    /* Reply time is not measured yet; an empty string renders as nothing. */
+    stats: { live: row.live, sold: row.sold, repliesIn: "" },
   };
+}
+
+/** Resolves /artist/<handle>. Only a real, active storefront row is a shop. */
+export async function resolveStudio(handle: string): Promise<(Studio & { id: string }) | null> {
+  const row = await queryOne<StorefrontRow>(`${SELECT} and s.handle = $1`, [handle]);
+  return row ? rowToStudio(row) : null;
+}
+
+/** The studios directory: every active shop, busiest shelves first. */
+export async function listStudios(limit = 100) {
+  const [rows, total] = await Promise.all([
+    query<StorefrontRow>(`${SELECT} order by live desc, s.created_at desc limit $1`, [limit]),
+    queryOne<{ n: number }>("select count(*)::int as n from storefronts where status = 'active'"),
+  ]);
+  return { studios: rows.map(rowToStudio), total: total?.n ?? 0 };
 }
 
 function seedFor(handle: string) {

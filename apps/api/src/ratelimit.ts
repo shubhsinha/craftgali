@@ -46,6 +46,8 @@ export const LIMITS = {
   publishSkin: { max: 30, windowSec: 60 * 60 },
   sendMessage: { max: 120, windowSec: 60 * 60 },
   startThread: { max: 30, windowSec: 60 * 60 },
+  bid: { max: 120, windowSec: 60 * 60 },
+  subscribe: { max: 20, windowSec: 60 * 60 },
 } satisfies Record<string, Limit>;
 
 /**

@@ -22,6 +22,7 @@ import { awaitingReview } from "../domain/reviews";
 import { saveCounts, savedPieces } from "../domain/saves";
 import { discardPictures, preparePicture, type PreparedPicture } from "../domain/pictures";
 import { deleteObject } from "../storage";
+import { shopLocation } from "../domain/places";
 import { field, fields, files, jsonBody, placeFrom, str, type Multipart } from "./_input";
 
 /** The signed-in person's own things: their saved list, and their shop. */
@@ -47,11 +48,11 @@ studio.get("/me/saved", async (c) => {
 
 async function shopRow(handle: string): Promise<ShopRow> {
   const row = await queryOne<{
-    city_slug: string | null; pickup_neighborhood: string;
+    city_slug: string | null; pickup_neighborhood: string; pincode: string | null;
     skin: SkinId; mode: SkinMode; heritage: Partial<Heritage> | null;
     tagline: string | null; bio: string | null; coverId: string | null; avatarId: string | null;
   }>(
-    `select city_slug, pickup_neighborhood, skin, mode, heritage, tagline, bio,
+    `select city_slug, pickup_neighborhood, pincode, skin, mode, heritage, tagline, bio,
             (select id from storefront_media m where m.storefront_id = s.id and m.kind = 'cover')  as "coverId",
             (select id from storefront_media m where m.storefront_id = s.id and m.kind = 'avatar') as "avatarId"
        from storefronts s where handle = $1`,
@@ -62,6 +63,7 @@ async function shopRow(handle: string): Promise<ShopRow> {
   return {
     citySlug: row.city_slug,
     neighbourhood: row.pickup_neighborhood,
+    pincode: row.pincode,
     skin: row.skin,
     mode: row.mode,
     heritage: { ...DEFAULT_HERITAGE, ...(row.heritage ?? {}) },
@@ -77,14 +79,33 @@ studio.get("/me/studio", async (c) => {
   const found = await resolveStudio(user.handle);
   if (!found) throw notFound("Your storefront has gone missing.");
 
-  const [own, live, shop] = await Promise.all([
+  const [own, live, shop, stats] = await Promise.all([
     shelfFromDb(user.handle),
     liveCount(user.handle),
     shopRow(user.handle),
+    studioStats(found.id),
   ]);
 
-  return c.json<StudioResponse>({ studio: found, live: own.live, sold: own.sold, liveCount: live, shop });
+  return c.json<StudioResponse>({ studio: found, live: own.live, sold: own.sold, liveCount: live, shop, stats });
 });
+
+/* The dashboard's figures, all counted from rows the seller owns. A thread is
+   awaiting a reply when its newest message came from the buyer. */
+async function studioStats(storefrontId: string) {
+  const row = await queryOne<StudioResponse["stats"]>(
+    `select
+       (select count(*) from saves v join listings l on l.id = v.listing_id
+         where l.storefront_id = $1)::int as saves,
+       (select count(*) from threads t where t.storefront_id = $1
+           and exists (select 1 from messages m where m.thread_id = t.id))::int as conversations,
+       (select count(*) from threads t where t.storefront_id = $1
+           and (select m.sender_id from messages m where m.thread_id = t.id
+                 order by m.created_at desc limit 1) = t.buyer_id)::int as "awaitingReply",
+       (select count(*) from listings l where l.storefront_id = $1 and l.status = 'sold')::int as sold`,
+    [storefrontId],
+  );
+  return row!;
+}
 
 studio.get("/me/pieces", async (c) => {
   const user = requireSeller(c);
@@ -228,17 +249,13 @@ studio.patch("/me/pieces/:id/status", async (c) => {
 
   const soldFor = next === "sold" ? str(body, "soldFor").replace(/[^0-9]/g, "") : "";
 
-  /* The buyer, if the seller named one. An address we do not recognise is not
-     an error, but it cannot become a review either, so say so. */
+  /* The buyer, if the seller named one. The answer never says whether the
+     address has an account, or any seller could test strangers' emails. */
   let buyerId: string | null = null;
-  let unknownBuyer: string | null = null;
-  if (next === "sold") {
-    const email = str(body, "buyerEmail").toLowerCase();
-    if (email) {
-      const buyer = await queryOne<{ id: string }>("select id from users where email = $1", [email]);
-      if (buyer) buyerId = buyer.id;
-      else unknownBuyer = email;
-    }
+  const buyerEmail = next === "sold" ? str(body, "buyerEmail").toLowerCase() : "";
+  if (buyerEmail) {
+    const buyer = await queryOne<{ id: string }>("select id from users where email = $1", [buyerEmail]);
+    if (buyer) buyerId = buyer.id;
   }
 
   /* Scoped to this seller's own storefront. */
@@ -259,10 +276,8 @@ studio.patch("/me/pieces/:id/status", async (c) => {
   if (!moved) throw notFound("That piece is no longer yours to move.");
 
   let done: string;
-  if (unknownBuyer) {
-    done = `Marked sold. No CraftGali account uses ${unknownBuyer}, so there is nobody to invite a review from — ask them to sign up and set it again.`;
-  } else if (next === "sold" && buyerId) {
-    done = `Marked sold. ${moved.title} is now open for the buyer to review.`;
+  if (buyerEmail) {
+    done = `Marked sold. If that email has a CraftGali account, they can now review ${moved.title}.`;
   } else if (next === "sold") {
     done = "Marked sold. A slot has freed.";
   } else {
@@ -285,9 +300,14 @@ studio.patch("/me/storefront/handover", async (c) => {
   if (!neighbourhood) throw bad("Buyers see a neighbourhood, never your address.", "neighbourhood");
   if (neighbourhood.length > 80) throw bad("That neighbourhood name is too long.", "neighbourhood");
 
+  const location = shopLocation(city, str(body, "pincode"));
+  if (!location) throw bad("We don't know that pincode. Check the six digits.", "pincode");
+
   await query(
-    "update storefronts set city_slug = $2, pickup_neighborhood = $3, updated_at = now() where handle = $1",
-    [user.handle, city.slug, neighbourhood],
+    `update storefronts
+        set city_slug = $2, pickup_neighborhood = $3, pincode = $4, lat = $5, lng = $6, updated_at = now()
+      where handle = $1`,
+    [user.handle, city.slug, neighbourhood, location.pincode, location.lat, location.lng],
   );
   return c.json<DoneResponse>({ done: `Handover set to ${neighbourhood}, ${city.name}.` });
 });
